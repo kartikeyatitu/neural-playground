@@ -1,28 +1,47 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
-import type { ModuleStatus } from "@/content/modules";
 
 interface ModuleCardProps {
   title: string;
   description: string;
-  status: ModuleStatus;
+  /** Module overview URL. When set, the whole card is clickable. */
+  href?: string;
+  /** Small label above the title, e.g. "Module 01". */
+  eyebrow?: string;
   /** Decorative glyph, already coloured by the caller. */
-  icon: ReactNode;
+  icon?: ReactNode;
 }
 
 /**
- * Summary card for one learning module. Not a link yet: module pages don't exist,
- * so the card is static and its status is announced to screen readers.
+ * Summary card for one learning module.
+ * With `href`, it uses the "stretched link" pattern: the link wraps only the title
+ * (so its accessible name is short), and a pseudo-element extends its click area
+ * over the whole card.
  */
-export function ModuleCard({ title, description, status, icon }: ModuleCardProps) {
+export function ModuleCard({ title, description, href, eyebrow, icon }: ModuleCardProps) {
   return (
-    <article className="flex w-full flex-col gap-3 rounded-2xl bg-surface p-5">
-      <span aria-hidden="true" className="flex size-6 items-center justify-center">
-        {icon}
-      </span>
+    <article
+      className={`relative flex w-full flex-col gap-3 rounded-2xl bg-surface p-5 ${
+        href
+          ? "ring-1 ring-transparent hover:ring-line has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-accent"
+          : ""
+      }`}
+    >
+      {icon && (
+        <span aria-hidden="true" className="flex size-6 items-center justify-center">
+          {icon}
+        </span>
+      )}
+      {eyebrow && <span className="font-mono text-xs text-muted">{eyebrow}</span>}
       <div className="flex flex-col gap-1">
         <h3 className="text-lg leading-snug font-semibold text-fg">
-          {title}
-          {status === "upcoming" && <span className="sr-only"> (coming soon)</span>}
+          {href ? (
+            <Link href={href} className="after:absolute after:inset-0 focus-visible:outline-none">
+              {title}
+            </Link>
+          ) : (
+            title
+          )}
         </h3>
         <p className="text-sm text-muted">{description}</p>
       </div>

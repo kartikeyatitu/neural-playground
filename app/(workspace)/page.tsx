@@ -10,6 +10,7 @@ import {
   NodesIcon,
   type IconProps,
 } from "@/components/ui/icons";
+import { moduleHref } from "@/content/module-registry";
 import { learningModules, type ModuleId } from "@/content/modules";
 
 export const metadata: Metadata = {
@@ -51,7 +52,7 @@ export default function DashboardPage() {
                 <ModuleCard
                   title={module.featured.title}
                   description={module.featured.description}
-                  status={module.status}
+                  href={moduleHref(module.id)}
                   icon={visual ? <visual.icon className={`size-6 ${visual.className}`} /> : null}
                 />
               </li>

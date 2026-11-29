@@ -1,0 +1,84 @@
+/**
+ * Lesson registry: which modules have a full Learn lesson.
+ * Adding a lesson for another module = write content/lessons/<module>.ts and add it here.
+ */
+import type { ModuleId } from "../modules";
+import { tokenizationLesson } from "./tokenization";
+import type { Lesson, LessonBlock, PipelineOutput, TokenPiece } from "./types";
+
+const LESSONS: Partial<Record<ModuleId, Lesson>> = {
+  tokenization: tokenizationLesson,
+};
+
+export function getLesson(id: ModuleId): Lesson | undefined {
+  return LESSONS[id];
+}
+
+export function getAllLessons(): Lesson[] {
+  return Object.values(LESSONS);
+}
+
+/**
+ * The visible text of each token chip (e.g. " split" → "split"). Token IDs are
+ * deliberately excluded: a reader glances at them, they don't read them as words.
+ */
+function pieceText(pieces: readonly TokenPiece[]): string[] {
+  return pieces.map((piece) => piece.text.trim()).filter((text) => text !== "");
+}
+
+function outputText(output: PipelineOutput): string[] {
+  return output.kind === "text" ? [output.value] : pieceText(output.pieces);
+}
+
+/** Every string a reader sees in a block, used for word counts. */
+function blockText(block: LessonBlock): string[] {
+  switch (block.type) {
+    case "paragraph":
+      return [block.text];
+    case "list":
+      return [...block.items];
+    case "callout":
+      return [block.title, block.text];
+    case "definitions":
+      return block.items.flatMap((item) => [item.term, item.definition]);
+    case "tokens":
+      return [block.caption, block.source, block.note ?? "", ...pieceText(block.pieces)];
+    case "table":
+      return [block.caption, ...block.columns, ...block.rows.flat()];
+    case "flow":
+      // Stage labels only: details are short examples such as IDs ("17, 942"), not prose.
+      return [block.caption, block.note ?? "", ...block.steps.map((step) => step.label)];
+    case "pipeline":
+      return [
+        block.caption,
+        block.note ?? "",
+        ...block.steps.flatMap((step) => [step.title, step.description, ...outputText(step.output)]),
+      ];
+  }
+}
+
+export function countWords(text: string): number {
+  return text.split(/\s+/).filter(Boolean).length;
+}
+
+/** Typical silent-reading speed for instructional text. */
+export const WORDS_PER_MINUTE = 200;
+
+/**
+ * Words a reader sees in a lesson: prose, captions, table cells, token chips and
+ * pipeline outputs, plus any extra strings shown on the page (e.g. the module
+ * introduction and objectives). Token IDs are not counted.
+ */
+export function countLessonWords(lesson: Lesson, extraText: readonly string[] = []): number {
+  const strings = [
+    ...extraText,
+    ...lesson.summary,
+    ...lesson.sections.flatMap((section) => [section.title, ...section.blocks.flatMap(blockText)]),
+  ];
+  return strings.reduce((total, text) => total + countWords(text), 0);
+}
+
+/** Approximate reading time in whole minutes, never less than 1. */
+export function estimateReadingMinutes(lesson: Lesson, extraText: readonly string[] = []): number {
+  return Math.max(1, Math.round(countLessonWords(lesson, extraText) / WORDS_PER_MINUTE));
+}
