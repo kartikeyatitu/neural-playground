@@ -1,0 +1,96 @@
+import type { LessonBlock as LessonBlockData } from "@/content/lessons/types";
+import { Callout } from "./Callout";
+import { DataTable } from "./DataTable";
+import { FlowDiagram } from "./FlowDiagram";
+import { PipelineDiagram } from "./PipelineDiagram";
+import { RichText } from "./RichText";
+import { SpaceLegend, TokenSequence, hasVisibleSpace } from "./TokenSequence";
+
+interface LessonBlockProps {
+  block: LessonBlockData;
+  /** Stable, page-unique ID for blocks that need one (e.g. table captions). */
+  id: string;
+}
+
+/**
+ * Maps one typed content block to its component. The switch is exhaustive:
+ * adding a block type to content/lessons/types.ts without handling it here is a type error.
+ */
+export function LessonBlock({ block, id }: LessonBlockProps) {
+  switch (block.type) {
+    case "paragraph":
+      return (
+        <p className="text-base leading-7 text-muted">
+          <RichText text={block.text} />
+        </p>
+      );
+
+    case "list": {
+      const ListTag = block.ordered ? "ol" : "ul";
+      return (
+        <ListTag
+          className={`flex flex-col gap-2 pl-5 text-base leading-7 text-muted ${
+            block.ordered ? "list-decimal marker:font-mono marker:text-blue-300" : "list-disc marker:text-line"
+          }`}
+        >
+          {block.items.map((item) => (
+            <li key={item} className="pl-1">
+              <RichText text={item} />
+            </li>
+          ))}
+        </ListTag>
+      );
+    }
+
+    case "callout":
+      return <Callout tone={block.tone} title={block.title} text={block.text} />;
+
+    case "definitions":
+      return (
+        <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {block.items.map((item) => (
+            <div key={item.term} className="flex flex-col gap-1.5 rounded-2xl bg-surface p-4">
+              <dt className="font-medium text-fg">{item.term}</dt>
+              <dd className="text-sm leading-6 text-muted">
+                <RichText text={item.definition} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+      );
+
+    case "tokens":
+      return (
+        <figure className="flex flex-col gap-4 rounded-2xl bg-surface p-5 sm:p-6">
+          <figcaption className="flex flex-col gap-1">
+            <span className="font-medium text-fg">{block.caption}</span>
+            <span className="font-mono text-sm text-muted">“{block.source}”</span>
+          </figcaption>
+          <TokenSequence pieces={block.pieces} label={`Tokens for: ${block.source}`} />
+          {(hasVisibleSpace(block.pieces) || block.note) && (
+            <div className="flex flex-col gap-1 border-t border-line pt-3">
+              {hasVisibleSpace(block.pieces) && <SpaceLegend />}
+              {block.note && <p className="text-xs text-muted">{block.note}</p>}
+            </div>
+          )}
+        </figure>
+      );
+
+    case "table":
+      return <DataTable id={id} caption={block.caption} columns={block.columns} rows={block.rows} />;
+
+    case "flow":
+      return (
+        <FlowDiagram caption={block.caption} steps={block.steps} {...(block.note ? { note: block.note } : {})} />
+      );
+
+    case "pipeline":
+      return (
+        <PipelineDiagram
+          caption={block.caption}
+          steps={block.steps}
+          {...(block.note ? { note: block.note } : {})}
+        />
+      );
+  }
+}

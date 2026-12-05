@@ -1,0 +1,152 @@
+/**
+ * Single source of truth for the learning path.
+ * The sidebar, the dashboard, the /learn hub and every module page read from here.
+ * Lookup and navigation helpers live in ./module-registry.ts.
+ */
+
+/** Module IDs in learning-path order. Also used as the URL segment: /learn/<id>. */
+export const MODULE_IDS = [
+  "tokenization",
+  "embeddings",
+  "positional-encoding",
+  "self-attention",
+  "multi-head-attention",
+  "transformer-blocks",
+  "transformer-architectures",
+  "llm-inference",
+] as const;
+
+export type ModuleId = (typeof MODULE_IDS)[number];
+
+interface ModuleDetails {
+  title: string;
+  /** One sentence, used on cards and as the page description. */
+  summary: string;
+  /** Short paragraph opening the module overview. */
+  introduction: string;
+  /** What a learner should be able to do after the module. */
+  objectives: readonly string[];
+  /** Present only for modules highlighted on the dashboard. */
+  featured?: {
+    title: string;
+    description: string;
+  };
+}
+
+export interface LearningModule extends ModuleDetails {
+  id: ModuleId;
+  /** 1-based position in the learning path, derived from MODULE_IDS. */
+  order: number;
+}
+
+// A Record keyed by ModuleId: the compiler rejects a missing or unknown module.
+const MODULE_DETAILS: Record<ModuleId, ModuleDetails> = {
+  tokenization: {
+    title: "Tokenization",
+    summary: "How raw text becomes the integer sequences a model actually reads.",
+    introduction:
+      "Language models don't work with characters or words directly. A tokenizer splits text into tokens from a fixed vocabulary and maps each one to an integer ID, which the model's embedding layer then turns into a vector. This module explains why most modern models use subword tokenization, and how Byte Pair Encoding, one common subword method, builds a vocabulary by repeatedly merging the most frequent adjacent pair of symbols.",
+    objectives: [
+      "Explain why text is converted to token IDs, and how the embedding layer turns those IDs into vectors.",
+      "Distinguish text, tokens and token IDs, and describe how a vocabulary maps between them.",
+      "Compare character-, word- and subword-level tokenization and their trade-offs.",
+      "Describe what common special tokens are for.",
+      "Explain how Byte Pair Encoding learns merge rules and applies them to encode new words.",
+    ],
+    featured: { title: "Tokenization", description: "Text to tokens" },
+  },
+  embeddings: {
+    title: "Embeddings",
+    summary: "How token IDs become vectors that capture meaning.",
+    introduction:
+      "A token ID is only an index. An embedding layer turns each ID into a learned vector, so tokens used in similar contexts end up close together. This module covers embedding tables, vector similarity and what the geometry of an embedding space can and cannot tell you.",
+    objectives: [
+      "Describe an embedding table as a learned matrix indexed by token ID.",
+      "Measure similarity between vectors with the dot product and cosine similarity.",
+      "Interpret distances and directions in an embedding space.",
+      "Explain why embeddings are learned jointly with the rest of the model.",
+    ],
+    featured: { title: "Embeddings", description: "Vectors and meaning" },
+  },
+  "positional-encoding": {
+    title: "Positional Encoding",
+    summary: "How a Transformer knows the order of its tokens.",
+    introduction:
+      "Self-attention treats its input as an unordered set, so without extra information “dog bites man” and “man bites dog” look the same. Positional encodings inject order. This module compares absolute sinusoidal encodings with Rotary Position Embedding (RoPE), which rotates query and key vectors so attention depends on relative position.",
+    objectives: [
+      "Explain why attention on its own ignores token order.",
+      "Construct sinusoidal positional encodings and describe their frequencies.",
+      "Describe how RoPE rotates pairs of dimensions by a position-dependent angle.",
+      "Contrast absolute and relative position information.",
+    ],
+  },
+  "self-attention": {
+    title: "Self-Attention",
+    summary: "How each token gathers information from every other token.",
+    introduction:
+      "Self-attention lets every token look at every other token and decide what matters. Each token is projected into a query, a key and a value; queries are compared with keys to produce weights, and those weights mix the values. This module walks through scaled dot-product attention step by step, including causal masking.",
+    objectives: [
+      "Derive queries, keys and values as linear projections of the input.",
+      "Compute scaled dot-product attention and explain the √d scaling factor.",
+      "Apply softmax to turn scores into attention weights that sum to one.",
+      "Use a causal mask so tokens cannot attend to future positions.",
+    ],
+    featured: { title: "Self-Attention", description: "Q, K and V" },
+  },
+  "multi-head-attention": {
+    title: "Multi-Head Attention",
+    summary: "Why Transformers run several attention operations in parallel.",
+    introduction:
+      "A single attention head learns one way of relating tokens. Multi-head attention splits the model dimension into several smaller heads that attend independently, then concatenates and projects their outputs. This module shows how heads are split and merged and what different heads can specialise in.",
+    objectives: [
+      "Split the model dimension into multiple heads and merge them back.",
+      "Explain why several smaller heads can capture different relationships.",
+      "Trace tensor shapes through a multi-head attention layer.",
+      "Describe how the output projection combines information across heads.",
+    ],
+  },
+  "transformer-blocks": {
+    title: "Transformer Blocks",
+    summary: "The repeating unit that stacks into a full model.",
+    introduction:
+      "A Transformer is a stack of identical blocks. Each block combines attention with a position-wise feed-forward network, wrapped in residual connections and layer normalisation. This module assembles a block from its parts and explains what each part contributes to stable training of deep models.",
+    objectives: [
+      "Identify the components of a Transformer block and their order.",
+      "Explain the role of residual connections in deep networks.",
+      "Describe layer normalisation and the difference between pre-norm and post-norm blocks.",
+      "Describe the feed-forward network applied independently at each position.",
+    ],
+  },
+  "transformer-architectures": {
+    title: "Transformer Architectures",
+    summary: "Encoder-only, decoder-only and encoder–decoder models compared.",
+    introduction:
+      "The same building blocks can be arranged in different ways. Encoder-only models such as BERT read the whole input at once, decoder-only models such as GPT generate text left to right, and encoder–decoder models such as T5 map one sequence to another. This module compares these families and the tasks each one suits.",
+    objectives: [
+      "Distinguish encoder-only, decoder-only and encoder–decoder architectures.",
+      "Explain how masking differs between bidirectional and causal models.",
+      "Match each architecture to the tasks it is typically used for.",
+      "Estimate how a model's parameter count grows with its dimensions.",
+    ],
+    featured: { title: "Transformer Architecture", description: "Model architecture" },
+  },
+  "llm-inference": {
+    title: "LLM Inference",
+    summary: "How a trained model turns probabilities into generated text.",
+    introduction:
+      "At inference time a model repeatedly predicts a probability distribution over the next token, picks one, appends it and repeats. How that token is chosen shapes the output. This module covers logits, softmax, greedy decoding, temperature, top-k and top-p sampling, and why caching keys and values makes generation faster.",
+    objectives: [
+      "Convert logits into a next-token probability distribution.",
+      "Compare greedy decoding with temperature, top-k and top-p sampling.",
+      "Describe the autoregressive generation loop.",
+      "Explain how a key–value cache avoids recomputing attention.",
+    ],
+  },
+};
+
+/** All modules in learning-path order. */
+export const learningModules: readonly LearningModule[] = MODULE_IDS.map((id, index) => ({
+  id,
+  order: index + 1,
+  ...MODULE_DETAILS[id],
+}));
