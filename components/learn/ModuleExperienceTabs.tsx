@@ -2,13 +2,20 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { ExperienceStatus } from "@/content/module-registry";
 
 export interface ExperienceTab {
   href: string;
   label: string;
-  /** Upcoming tabs still link to their route, which explains that it isn't available yet. */
-  upcoming: boolean;
+  /** Preview and upcoming tabs still link to their route, which explains their state. */
+  status: ExperienceStatus;
 }
+
+const BADGES: Record<ExperienceStatus, { visible: string; spoken: string } | null> = {
+  available: null,
+  preview: { visible: "Preview", spoken: ", preview" },
+  upcoming: { visible: "Soon", spoken: ", coming soon" },
+};
 
 /**
  * Learn / Experiment / Implement navigation for a module.
@@ -23,6 +30,7 @@ export function ModuleExperienceTabs({ tabs }: { tabs: readonly ExperienceTab[] 
       <ul className="-mb-px flex gap-1 overflow-x-auto">
         {tabs.map((tab) => {
           const isActive = pathname === tab.href;
+          const badge = BADGES[tab.status];
           return (
             <li key={tab.href} className="shrink-0">
               <Link
@@ -35,15 +43,15 @@ export function ModuleExperienceTabs({ tabs }: { tabs: readonly ExperienceTab[] 
                 }`}
               >
                 {tab.label}
-                {tab.upcoming && (
+                {badge && (
                   <>
                     <span
                       aria-hidden="true"
                       className="rounded border border-line px-1.5 py-px text-[0.6875rem] leading-4 font-normal text-muted"
                     >
-                      Soon
+                      {badge.visible}
                     </span>
-                    <span className="sr-only">, coming soon</span>
+                    <span className="sr-only">{badge.spoken}</span>
                   </>
                 )}
               </Link>

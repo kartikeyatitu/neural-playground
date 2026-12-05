@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   MODULE_EXPERIENCES,
   getAdjacentModules,
+  getExperienceStatus,
   getModule,
   isModuleId,
   moduleHref,
@@ -54,13 +55,25 @@ describe("moduleHref", () => {
     expect(moduleHref("llm-inference", "implement")).toBe("/learn/llm-inference/implement");
   });
 
-  it("offers Learn, then the upcoming Experiment and Implement experiences", () => {
-    expect(MODULE_EXPERIENCES.map((e) => [e.id, e.status])).toEqual([
-      ["learn", "available"],
-      ["experiment", "upcoming"],
-      ["implement", "upcoming"],
-    ]);
-    expect(MODULE_EXPERIENCES.filter((e) => e.segment === null)).toHaveLength(1);
+  it("lists Learn, Experiment and Implement, with Learn at the module root", () => {
+    expect(MODULE_EXPERIENCES.map((e) => e.id)).toEqual(["learn", "experiment", "implement"]);
+    expect(MODULE_EXPERIENCES.filter((e) => e.segment === null).map((e) => e.id)).toEqual(["learn"]);
+  });
+});
+
+describe("getExperienceStatus", () => {
+  it("previews only the Tokenization experiment", () => {
+    expect(getExperienceStatus("tokenization", "experiment")).toBe("preview");
+    for (const id of MODULE_IDS.filter((id) => id !== "tokenization")) {
+      expect(getExperienceStatus(id, "experiment")).toBe("upcoming");
+    }
+  });
+
+  it("has Learn available and Implement upcoming for every module", () => {
+    for (const id of MODULE_IDS) {
+      expect(getExperienceStatus(id, "learn")).toBe("available");
+      expect(getExperienceStatus(id, "implement")).toBe("upcoming");
+    }
   });
 });
 

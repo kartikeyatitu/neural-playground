@@ -29,3 +29,19 @@ body {
   color: var(--color-fg);
   font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
 }
+
+/* Tokenization lab: a newly merged BPE symbol briefly grows into place. */
+@theme {
+  --animate-merge-pop: merge-pop 450ms ease-out;
+
+  @keyframes merge-pop {
+    0% {
+      transform: scale(0.8);
+      opacity: 0.4;
+    }
+    100% {
+      transform: scale(1);
+      opacity: 1;
+    }
+  }
+}

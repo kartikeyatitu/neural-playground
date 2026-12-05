@@ -13,16 +13,35 @@ export interface ModuleExperience {
   label: string;
   /** URL segment below /learn/<id>; null for Learn, which lives at /learn/<id> itself. */
   segment: string | null;
-  /** "upcoming" experiences have a route that says so, but no functionality yet. */
-  status: "available" | "upcoming";
 }
 
 /** Experiences in tab order. */
 export const MODULE_EXPERIENCES: readonly ModuleExperience[] = [
-  { id: "learn", label: "Learn", segment: null, status: "available" },
-  { id: "experiment", label: "Experiment", segment: "experiment", status: "upcoming" },
-  { id: "implement", label: "Implement", segment: "implement", status: "upcoming" },
+  { id: "learn", label: "Learn", segment: null },
+  { id: "experiment", label: "Experiment", segment: "experiment" },
+  { id: "implement", label: "Implement", segment: "implement" },
 ];
+
+/**
+ * - "available": fully working.
+ * - "preview": the interface exists but shows labelled illustrative data, not real computation.
+ * - "upcoming": the route only says the experience is coming.
+ */
+export type ExperienceStatus = "available" | "preview" | "upcoming";
+
+/** Modules whose Experiment has a UI preview. Must match the experiment page's switch. */
+const EXPERIMENT_PREVIEWS: readonly ModuleId[] = ["tokenization"];
+
+export function getExperienceStatus(moduleId: ModuleId, experience: ModuleExperienceId): ExperienceStatus {
+  switch (experience) {
+    case "learn":
+      return "available";
+    case "experiment":
+      return EXPERIMENT_PREVIEWS.includes(moduleId) ? "preview" : "upcoming";
+    case "implement":
+      return "upcoming";
+  }
+}
 
 /**
  * Type guard: narrows an untrusted string (e.g. a URL param) to a ModuleId.

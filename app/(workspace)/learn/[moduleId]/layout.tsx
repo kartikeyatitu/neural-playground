@@ -1,7 +1,12 @@
 import { ModuleHeader } from "@/components/learn/ModuleHeader";
 import { ModulePager } from "@/components/learn/ModulePager";
 import { ModuleExperienceTabs, type ExperienceTab } from "@/components/learn/ModuleExperienceTabs";
-import { MODULE_EXPERIENCES, getAdjacentModules, moduleHref } from "@/content/module-registry";
+import {
+  MODULE_EXPERIENCES,
+  getAdjacentModules,
+  getExperienceStatus,
+  moduleHref,
+} from "@/content/module-registry";
 import { MODULE_IDS } from "@/content/modules";
 import { resolveModule } from "./resolve-module";
 
@@ -28,7 +33,7 @@ export default async function ModuleLayout({ children, params }: LayoutProps<"/l
   const tabs: ExperienceTab[] = MODULE_EXPERIENCES.map((experience) => ({
     href: moduleHref(learningModule.id, experience.id),
     label: experience.label,
-    upcoming: experience.status === "upcoming",
+    status: getExperienceStatus(learningModule.id, experience.id),
   }));
 
   return (
