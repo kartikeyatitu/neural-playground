@@ -119,3 +119,55 @@ export function spokenText(text: string): string {
     .replace(/\s+/g, " ")
     .trim();
 }
+
+export interface UnicodeObservation {
+  id: "lone-surrogate" | "not-nfc" | "combining-mark" | "zero-width-joiner" | "emoji-modifier" | "astral";
+  message: string;
+}
+
+const COMBINING_MARK = new RegExp("\\p{M}", "u");
+
+/** Facts about the text that explain surprising counts or tokens, computed from its code points. */
+export function unicodeObservations(text: string): UnicodeObservation[] {
+  const codes = codePointsOf(text).map((char) => char.codePointAt(0) ?? 0);
+  const has = (test: (code: number) => boolean) => codes.some(test);
+  const observations: UnicodeObservation[] = [];
+
+  if (has((code) => code >= 0xd800 && code <= 0xdfff)) {
+    observations.push({
+      id: "lone-surrogate",
+      message: "Contains an unpaired UTF-16 surrogate. It is not valid Unicode, so TextEncoder writes U+FFFD (bytes EF BF BD) instead, and the original cannot be recovered.",
+    });
+  }
+  if (text.normalize("NFC") !== text) {
+    observations.push({
+      id: "not-nfc",
+      message: `Not in NFC form: Unicode normalization would change it from ${codes.length} to ${codePointsOf(text.normalize("NFC")).length} code points. Look-alike text can tokenize differently unless the tokenizer normalizes first.`,
+    });
+  }
+  if (codePointsOf(text).some((char) => COMBINING_MARK.test(char))) {
+    observations.push({
+      id: "combining-mark",
+      message: "Contains combining marks (accents, Devanagari vowel signs): code points that attach to the character before them.",
+    });
+  }
+  if (has((code) => code === 0x200d)) {
+    observations.push({
+      id: "zero-width-joiner",
+      message: "Contains a zero-width joiner (U+200D), which glues several emoji into one visible character.",
+    });
+  }
+  if (has((code) => (code >= 0x1f3fb && code <= 0x1f3ff) || code === 0xfe0f)) {
+    observations.push({
+      id: "emoji-modifier",
+      message: "Contains an emoji modifier or variation selector: an extra code point that changes how the emoji before it looks.",
+    });
+  }
+  if (has((code) => code > 0xffff)) {
+    observations.push({
+      id: "astral",
+      message: "Contains characters beyond U+FFFF (most emoji): each is 2 UTF-16 units in JavaScript and 4 bytes in UTF-8.",
+    });
+  }
+  return observations;
+}
