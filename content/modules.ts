@@ -18,19 +18,31 @@ export const MODULE_IDS = [
 
 export type ModuleId = (typeof MODULE_IDS)[number];
 
+/**
+ * What each experience of a module currently offers. Read through getExperienceStatus()
+ * in ./module-registry.ts; tests check it against the lesson registry.
+ * - learn: "lesson" = a full written lesson; "overview" = introduction and objectives only.
+ * - experiment / implement: true once the interactive lab or the implementation lab exists.
+ */
+export interface ModuleAvailability {
+  learn: "lesson" | "overview";
+  experiment: boolean;
+  implement: boolean;
+}
+
 interface ModuleDetails {
   title: string;
-  /** One sentence, used on cards and as the page description. */
+  /** One sentence: the module's short description, used on every card and as the page description. */
   summary: string;
   /** Short paragraph opening the module overview. */
   introduction: string;
   /** What a learner should be able to do after the module. */
   objectives: readonly string[];
-  /** Present only for modules highlighted on the dashboard. */
-  featured?: {
-    title: string;
-    description: string;
-  };
+  /** Earlier modules a learner should finish first, in path order. Empty for the first module. */
+  prerequisites: readonly ModuleId[];
+  availability: ModuleAvailability;
+  /** Highlighted on the dashboard. Cards show the module's own title and summary. */
+  featured?: true;
 }
 
 export interface LearningModule extends ModuleDetails {
@@ -53,7 +65,9 @@ const MODULE_DETAILS: Record<ModuleId, ModuleDetails> = {
       "Describe what common special tokens are for.",
       "Explain how Byte Pair Encoding learns merge rules and applies them to encode new words.",
     ],
-    featured: { title: "Tokenization", description: "Text to tokens" },
+    prerequisites: [],
+    availability: { learn: "lesson", experiment: true, implement: true },
+    featured: true,
   },
   embeddings: {
     title: "Embeddings",
@@ -66,7 +80,9 @@ const MODULE_DETAILS: Record<ModuleId, ModuleDetails> = {
       "Interpret distances and directions in an embedding space.",
       "Explain why embeddings are learned jointly with the rest of the model.",
     ],
-    featured: { title: "Embeddings", description: "Vectors and meaning" },
+    prerequisites: ["tokenization"],
+    availability: { learn: "overview", experiment: false, implement: false },
+    featured: true,
   },
   "positional-encoding": {
     title: "Positional Encoding",
@@ -79,6 +95,8 @@ const MODULE_DETAILS: Record<ModuleId, ModuleDetails> = {
       "Describe how RoPE rotates pairs of dimensions by a position-dependent angle.",
       "Contrast absolute and relative position information.",
     ],
+    prerequisites: ["embeddings"],
+    availability: { learn: "overview", experiment: false, implement: false },
   },
   "self-attention": {
     title: "Self-Attention",
@@ -91,7 +109,9 @@ const MODULE_DETAILS: Record<ModuleId, ModuleDetails> = {
       "Apply softmax to turn scores into attention weights that sum to one.",
       "Use a causal mask so tokens cannot attend to future positions.",
     ],
-    featured: { title: "Self-Attention", description: "Q, K and V" },
+    prerequisites: ["embeddings", "positional-encoding"],
+    availability: { learn: "overview", experiment: false, implement: false },
+    featured: true,
   },
   "multi-head-attention": {
     title: "Multi-Head Attention",
@@ -104,6 +124,8 @@ const MODULE_DETAILS: Record<ModuleId, ModuleDetails> = {
       "Trace tensor shapes through a multi-head attention layer.",
       "Describe how the output projection combines information across heads.",
     ],
+    prerequisites: ["self-attention"],
+    availability: { learn: "overview", experiment: false, implement: false },
   },
   "transformer-blocks": {
     title: "Transformer Blocks",
@@ -116,6 +138,8 @@ const MODULE_DETAILS: Record<ModuleId, ModuleDetails> = {
       "Describe layer normalisation and the difference between pre-norm and post-norm blocks.",
       "Describe the feed-forward network applied independently at each position.",
     ],
+    prerequisites: ["multi-head-attention"],
+    availability: { learn: "overview", experiment: false, implement: false },
   },
   "transformer-architectures": {
     title: "Transformer Architectures",
@@ -128,7 +152,9 @@ const MODULE_DETAILS: Record<ModuleId, ModuleDetails> = {
       "Match each architecture to the tasks it is typically used for.",
       "Estimate how a model's parameter count grows with its dimensions.",
     ],
-    featured: { title: "Transformer Architecture", description: "Model architecture" },
+    prerequisites: ["transformer-blocks"],
+    availability: { learn: "overview", experiment: false, implement: false },
+    featured: true,
   },
   "llm-inference": {
     title: "LLM Inference",
@@ -141,6 +167,8 @@ const MODULE_DETAILS: Record<ModuleId, ModuleDetails> = {
       "Describe the autoregressive generation loop.",
       "Explain how a key–value cache avoids recomputing attention.",
     ],
+    prerequisites: ["tokenization", "transformer-architectures"],
+    availability: { learn: "overview", experiment: false, implement: false },
   },
 };
 

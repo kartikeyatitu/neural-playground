@@ -39,7 +39,7 @@ export function Sidebar() {
                   <span className="flex items-center gap-3 px-3 py-2.5 text-base text-muted/70">
                     <Icon className="size-5 shrink-0" />
                     {item.label}
-                    <span className="sr-only"> (coming soon)</span>
+                    <span className="sr-only"> (overview of all modules coming soon)</span>
                   </span>
                 )}
               </li>

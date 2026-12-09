@@ -5,6 +5,11 @@
  */
 import { MODULE_IDS, learningModules, type LearningModule, type ModuleId } from "./modules";
 
+const MODULE_DETAILS_BY_ID = Object.fromEntries(learningModules.map((module) => [module.id, module])) as Record<
+  ModuleId,
+  LearningModule
+>;
+
 /** The three experiences every module offers. Lesson sections live in content/lessons. */
 export type ModuleExperienceId = "learn" | "experiment" | "implement";
 
@@ -13,34 +18,69 @@ export interface ModuleExperience {
   label: string;
   /** URL segment below /learn/<id>; null for Learn, which lives at /learn/<id> itself. */
   segment: string | null;
+  /** What this experience is for, the same for every module. */
+  purpose: string;
+  /** Shown where the experience is not built yet for a module. */
+  upcoming: string;
 }
 
-/** Experiences in tab order. */
+/** Experiences in tab order. The single place that describes what each one offers. */
 export const MODULE_EXPERIENCES: readonly ModuleExperience[] = [
-  { id: "learn", label: "Learn", segment: null },
-  { id: "experiment", label: "Experiment", segment: "experiment" },
-  { id: "implement", label: "Implement", segment: "implement" },
+  {
+    id: "learn",
+    label: "Learn",
+    segment: null,
+    purpose: "Understand the concepts, with diagrams and worked examples.",
+    upcoming: "The full lesson, with diagrams and worked examples,",
+  },
+  {
+    id: "experiment",
+    label: "Experiment",
+    segment: "experiment",
+    purpose: "Explore the algorithms interactively: change the input and watch each step.",
+    upcoming: "An interactive playground, where you change inputs and watch each step of the algorithm,",
+  },
+  {
+    id: "implement",
+    label: "Implement",
+    segment: "implement",
+    purpose: "Build the algorithms yourself in TypeScript, with runnable examples and tests.",
+    upcoming: "Step-by-step TypeScript implementations, with tests and exercises,",
+  },
 ];
 
+export function getExperience(id: ModuleExperienceId): ModuleExperience {
+  const experience = MODULE_EXPERIENCES.find((item) => item.id === id);
+  if (!experience) throw new Error(`Unknown experience: ${id}`);
+  return experience;
+}
+
 /**
- * - "available": fully working.
- * - "preview": the interface exists but shows labelled illustrative data, not real computation.
- * - "upcoming": the route only says the experience is coming.
+ * - "available": built and working.
+ * - "overview": Learn only; the module's introduction and objectives, without the full lesson.
+ * - "upcoming": not built yet; the route says so.
  */
-export type ExperienceStatus = "available" | "preview" | "upcoming";
+export type ExperienceStatus = "available" | "overview" | "upcoming";
 
-/** Modules whose Experiment has a UI preview. Must match the experiment page's switch. */
-const EXPERIMENT_PREVIEWS: readonly ModuleId[] = ["tokenization"];
-
+/** Reads content/modules.ts, the single source of truth for what each module offers. */
 export function getExperienceStatus(moduleId: ModuleId, experience: ModuleExperienceId): ExperienceStatus {
+  const { availability } = MODULE_DETAILS_BY_ID[moduleId];
   switch (experience) {
     case "learn":
-      return "available";
+      return availability.learn === "lesson" ? "available" : "overview";
     case "experiment":
-      return EXPERIMENT_PREVIEWS.includes(moduleId) ? "preview" : "upcoming";
+      return availability.experiment ? "available" : "upcoming";
     case "implement":
-      return "upcoming";
+      return availability.implement ? "available" : "upcoming";
   }
+}
+
+/** The modules a learner should complete before `id`, in path order. */
+export function getPrerequisites(id: ModuleId): LearningModule[] {
+  return MODULE_DETAILS_BY_ID[id].prerequisites.flatMap((prerequisite) => {
+    const found = learningModules.find((module) => module.id === prerequisite);
+    return found ? [found] : [];
+  });
 }
 
 /**

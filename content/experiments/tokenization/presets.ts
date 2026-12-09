@@ -52,6 +52,13 @@ export const LAB_PRESETS: readonly LabPreset[] = [
     text: "Hello 👋🏽 world 🇮🇳!",
   },
   {
+    id: "unicode",
+    label: "Unicode edge cases",
+    focus: "Look-alike characters",
+    // "café" twice: once precomposed (U+00E9), once as e + combining accent (U+0301).
+    text: "café cafe\u0301 ﬁne 👨‍👩‍👧",
+  },
+  {
     id: "mixed",
     label: "Mixed languages",
     focus: "English, Hindi and emoji",

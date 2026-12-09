@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeGraphemes, byteRole, countWords, formatCodePoint, showWhitespace, spokenText, textStats, utf8BytesOf } from "./unicode";
+import { analyzeGraphemes, byteRole, countWords, formatCodePoint, showWhitespace, spokenText, textStats, unicodeObservations, utf8BytesOf } from "./unicode";
 
 describe("textStats", () => {
   it("counts ASCII the same in every unit", () => {
@@ -64,5 +64,27 @@ describe("helpers", () => {
 
   it("counts words in mixed scripts", () => {
     expect(countWords("Hello दुनिया! 🚀")).toBe(2);
+  });
+});
+
+describe("unicodeObservations", () => {
+  const ids = (text: string) => unicodeObservations(text).map((observation) => observation.id);
+
+  it("finds nothing unusual in plain ASCII", () => {
+    expect(ids("hello")).toEqual([]);
+  });
+
+  it("explains decomposed accents", () => {
+    expect(ids("café")).toEqual(["not-nfc", "combining-mark"]);
+    expect(ids("café")).toEqual([]);
+  });
+
+  it("explains emoji sequences", () => {
+    expect(ids("👨‍👩‍👧")).toEqual(["zero-width-joiner", "astral"]);
+    expect(ids("👋🏽")).toEqual(["emoji-modifier", "astral"]);
+  });
+
+  it("flags lone surrogates", () => {
+    expect(ids("x\uD800y")).toContain("lone-surrogate");
   });
 });

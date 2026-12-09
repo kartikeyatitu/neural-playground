@@ -7,13 +7,13 @@ import type { ExperienceStatus } from "@/content/module-registry";
 export interface ExperienceTab {
   href: string;
   label: string;
-  /** Preview and upcoming tabs still link to their route, which explains their state. */
+  /** Overview and upcoming tabs still link to their route, which explains their state. */
   status: ExperienceStatus;
 }
 
 const BADGES: Record<ExperienceStatus, { visible: string; spoken: string } | null> = {
   available: null,
-  preview: { visible: "Preview", spoken: ", preview" },
+  overview: { visible: "Overview", spoken: ", overview only" },
   upcoming: { visible: "Soon", spoken: ", coming soon" },
 };
 

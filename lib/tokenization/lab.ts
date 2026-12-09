@@ -347,6 +347,8 @@ export interface ComparisonRow {
   tokens: number;
   unknown: number;
   vocabularySize: number;
+  /** The tokens themselves, as displayed, for the side-by-side view. */
+  pieces: string[];
 }
 
 /** Runs every educational configuration on the same text, for the efficiency comparison. */
@@ -366,6 +368,7 @@ export function compareTokenizers(text: string): ComparisonRow[] {
       tokens: result.tokens.length,
       unknown: result.unknownCount,
       vocabularySize: result.vocabulary.entries.length,
+      pieces: result.tokens.map((token) => token.display),
     };
   });
 }

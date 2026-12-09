@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { finalSymbols, symbolBytes } from "@/lib/tokenization/bpe";
 import { tokenize } from "@/lib/tokenization/lab";
-import { analyzeGraphemes, byteRole, formatByte, showWhitespace, textStats } from "@/lib/tokenization/unicode";
+import { analyzeGraphemes, byteRole, formatByte, showWhitespace, textStats, unicodeObservations } from "@/lib/tokenization/unicode";
 import { StatList, SubHeading } from "../lab-ui";
 import { tokenColorClasses } from "../token-colors";
 
@@ -29,6 +29,7 @@ export function ByteExplorer({ text }: { text: string }) {
   const graphemes = useMemo(() => analyzeGraphemes(text), [text]);
   const owners = useMemo(() => byteTokenIndices(text), [text]);
   const stats = textStats(text);
+  const observations = unicodeObservations(text);
   const byteTokens = owners.length === 0 ? 0 : (owners.at(-1) ?? 0) + 1;
 
   if (text.length === 0) {
@@ -46,6 +47,17 @@ export function ByteExplorer({ text }: { text: string }) {
           { label: "UTF-8 bytes", value: stats.utf8Bytes, hint: `${byteTokens} byte-level BPE tokens` },
         ]}
       />
+
+      {observations.length > 0 && (
+        <div className="flex flex-col gap-1.5 rounded-xl border-l-2 border-amber-300/70 bg-canvas/60 px-4 py-3">
+          <p className="text-sm font-medium text-fg">Worth noticing in this text</p>
+          <ul className="flex list-disc flex-col gap-1 pl-5 text-sm leading-6 text-muted">
+            {observations.map((observation) => (
+              <li key={observation.id}>{observation.message}</li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <dl className="grid gap-3 text-sm leading-6 md:grid-cols-2 xl:grid-cols-4">
         <div>
