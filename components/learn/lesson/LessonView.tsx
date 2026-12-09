@@ -1,6 +1,8 @@
 import { LearningObjectives } from "@/components/learn/LearningObjectives";
 import { estimateReadingMinutes } from "@/content/lessons";
 import type { Lesson } from "@/content/lessons/types";
+import { ModuleNextSteps } from "@/components/learn/ModuleNextSteps";
+import { Prerequisites } from "@/components/learn/Prerequisites";
 import type { LearningModule } from "@/content/modules";
 import { LessonBlock } from "./LessonBlock";
 import { LessonSection } from "./LessonSection";
@@ -44,6 +46,7 @@ export function LessonView({ learningModule, lesson }: LessonViewProps) {
 
         <LessonSection id="introduction" title="Introduction">
           <p className="text-base leading-7 text-muted">{learningModule.introduction}</p>
+          <Prerequisites moduleId={learningModule.id} />
         </LessonSection>
 
         <LearningObjectives objectives={learningModule.objectives} />
@@ -65,11 +68,7 @@ export function LessonView({ learningModule, lesson }: LessonViewProps) {
               </li>
             ))}
           </ul>
-          <p className="text-sm leading-6 text-muted">
-            <span className="font-medium text-fg">Coming next:</span> the Experiment and Implement
-            experiences for {learningModule.title}, where you will run the algorithm step by step
-            and read its TypeScript and Python implementations. They are not available yet.
-          </p>
+          <ModuleNextSteps learningModule={learningModule} />
         </LessonSection>
       </article>
 

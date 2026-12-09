@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   MODULE_EXPERIENCES,
   getAdjacentModules,
+  getExperience,
   getExperienceStatus,
   getModule,
+  getPrerequisites,
   isModuleId,
   moduleHref,
 } from "./module-registry";
+import { getLesson } from "./lessons";
 import { MODULE_IDS, learningModules } from "./modules";
 
 describe("learning module catalogue", () => {
@@ -62,17 +65,58 @@ describe("moduleHref", () => {
 });
 
 describe("getExperienceStatus", () => {
-  it("previews only the Tokenization experiment", () => {
-    expect(getExperienceStatus("tokenization", "experiment")).toBe("preview");
-    for (const id of MODULE_IDS.filter((id) => id !== "tokenization")) {
-      expect(getExperienceStatus(id, "experiment")).toBe("upcoming");
+  it("reports Tokenization's three experiences as available", () => {
+    for (const experience of ["learn", "experiment", "implement"] as const) {
+      expect(getExperienceStatus("tokenization", experience)).toBe("available");
     }
   });
 
-  it("has Learn available and Implement upcoming for every module", () => {
-    for (const id of MODULE_IDS) {
-      expect(getExperienceStatus(id, "learn")).toBe("available");
+  it("reports an overview, not a full lesson, for modules without one", () => {
+    for (const id of MODULE_IDS.filter((id) => id !== "tokenization")) {
+      expect(getExperienceStatus(id, "learn")).toBe("overview");
+      expect(getExperienceStatus(id, "experiment")).toBe("upcoming");
       expect(getExperienceStatus(id, "implement")).toBe("upcoming");
+    }
+  });
+
+  it("matches the lesson registry: Learn is available exactly when a lesson exists", () => {
+    for (const id of MODULE_IDS) {
+      expect(getExperienceStatus(id, "learn") === "available", id).toBe(getLesson(id) !== undefined);
+    }
+  });
+});
+
+describe("MODULE_EXPERIENCES", () => {
+  it("describes every experience once, in tab order", () => {
+    expect(MODULE_EXPERIENCES.map((experience) => experience.id)).toEqual(["learn", "experiment", "implement"]);
+    for (const experience of MODULE_EXPERIENCES) {
+      expect(experience.purpose.length).toBeGreaterThan(0);
+      expect(experience.upcoming.length).toBeGreaterThan(0);
+      expect(getExperience(experience.id)).toBe(experience);
+    }
+  });
+});
+
+describe("getPrerequisites", () => {
+  it("has none for the first module", () => {
+    expect(getPrerequisites("tokenization")).toEqual([]);
+  });
+
+  it("only lists earlier modules, without duplicates", () => {
+    for (const learningModule of learningModules) {
+      const prerequisites = getPrerequisites(learningModule.id);
+      expect(prerequisites.length, learningModule.id).toBe(learningModule.prerequisites.length);
+      for (const prerequisite of prerequisites) {
+        expect(prerequisite.order, `${learningModule.id} needs ${prerequisite.id}`).toBeLessThan(learningModule.order);
+      }
+      const ids = prerequisites.map((prerequisite) => prerequisite.id);
+      expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
+    }
+  });
+
+  it("gives every module after the first at least one prerequisite", () => {
+    for (const learningModule of learningModules.slice(1)) {
+      expect(getPrerequisites(learningModule.id).length, learningModule.id).toBeGreaterThan(0);
     }
   });
 });
