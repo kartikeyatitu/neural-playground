@@ -2,9 +2,12 @@ import type { LessonBlock as LessonBlockData } from "@/content/lessons/types";
 import { Callout } from "./Callout";
 import { DataTable } from "./DataTable";
 import { FlowDiagram } from "./FlowDiagram";
+import { FormulaBlock } from "./FormulaBlock";
+import { MatrixDiagram } from "./MatrixDiagram";
 import { PipelineDiagram } from "./PipelineDiagram";
 import { RichText } from "./RichText";
 import { SpaceLegend, TokenSequence, hasVisibleSpace } from "./TokenSequence";
+import { VectorPlot } from "./VectorPlot";
 
 interface LessonBlockProps {
   block: LessonBlockData;
@@ -89,6 +92,36 @@ export function LessonBlock({ block, id }: LessonBlockProps) {
         <PipelineDiagram
           caption={block.caption}
           steps={block.steps}
+          {...(block.note ? { note: block.note } : {})}
+        />
+      );
+
+    case "formula":
+      return <FormulaBlock caption={block.caption} expression={block.expression} where={block.where} />;
+
+    case "matrix":
+      return (
+        <MatrixDiagram
+          id={id}
+          caption={block.caption}
+          rowLabels={block.rowLabels}
+          columnLabels={block.columnLabels}
+          values={block.values}
+          {...(block.lookup ? { lookup: block.lookup } : {})}
+          {...(block.note ? { note: block.note } : {})}
+        />
+      );
+
+    case "vectors":
+      return (
+        <VectorPlot
+          id={id}
+          caption={block.caption}
+          axisLabels={block.axisLabels}
+          points={block.points}
+          {...(block.fromOrigin ? { fromOrigin: true } : {})}
+          {...(block.arrows ? { arrows: block.arrows } : {})}
+          {...(block.angle ? { angle: block.angle } : {})}
           {...(block.note ? { note: block.note } : {})}
         />
       );

@@ -52,7 +52,13 @@ export function LessonView({ learningModule, lesson }: LessonViewProps) {
         <LearningObjectives objectives={learningModule.objectives} />
 
         {lesson.sections.map((section, index) => (
-          <LessonSection key={section.id} id={section.id} title={section.title} number={pad(index + 1)}>
+          <LessonSection
+            key={section.id}
+            id={section.id}
+            title={section.title}
+            number={pad(index + 1)}
+            {...(section.objective ? { objective: section.objective } : {})}
+          >
             {section.blocks.map((block, blockIndex) => (
               <LessonBlock key={blockIndex} block={block} id={`${section.id}-${blockIndex}`} />
             ))}

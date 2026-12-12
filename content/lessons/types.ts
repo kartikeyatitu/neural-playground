@@ -33,6 +33,25 @@ export interface FlowStep {
   detail?: string;
 }
 
+/** A symbol used in a formula and what it stands for. */
+export interface FormulaSymbol {
+  symbol: string;
+  meaning: string;
+}
+
+/** A labelled point in a 2D vector diagram. */
+export interface PlotPoint {
+  label: string;
+  x: number;
+  y: number;
+}
+
+/** A token selected from a matrix by its ID, for lookup diagrams. */
+export interface LookupToken {
+  text: string;
+  id: number;
+}
+
 export type LessonBlock =
   | { type: "paragraph"; text: string }
   | { type: "list"; ordered?: boolean; items: readonly string[] }
@@ -60,12 +79,48 @@ export type LessonBlock =
       source: string;
       steps: readonly PipelineStep[];
       note?: string;
+    }
+  | {
+      /** A formula in plain Unicode (no markup), with every symbol defined. */
+      type: "formula";
+      caption: string;
+      expression: string;
+      where: readonly FormulaSymbol[];
+    }
+  | {
+      /**
+       * A small numeric matrix such as an embedding table. With `lookup`, the rows those
+       * token IDs select are highlighted and shown again, in order, as the output.
+       */
+      type: "matrix";
+      caption: string;
+      rowLabels: readonly string[];
+      columnLabels: readonly string[];
+      values: readonly (readonly number[])[];
+      lookup?: readonly LookupToken[];
+      note?: string;
+    }
+  | {
+      /**
+       * A 2D diagram of vectors. Points are drawn from the origin when `fromOrigin` is set;
+       * `arrows` join two points by label; `angle` marks the angle between two points' vectors.
+       */
+      type: "vectors";
+      caption: string;
+      axisLabels: readonly [string, string];
+      points: readonly PlotPoint[];
+      fromOrigin?: boolean;
+      arrows?: readonly { from: string; to: string; dashed?: boolean }[];
+      angle?: readonly [string, string];
+      note?: string;
     };
 
 export interface LessonSection {
   /** URL fragment and anchor target, e.g. "vocabulary" → #vocabulary. */
   id: string;
   title: string;
+  /** What the reader should be able to do after this section, shown under its heading. */
+  objective?: string;
   blocks: readonly LessonBlock[];
 }
 

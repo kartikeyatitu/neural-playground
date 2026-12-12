@@ -46,6 +46,27 @@ describe.each(getAllLessons().map((lesson): [string, Lesson] => [lesson.moduleId
         if (block.type === "table") {
           for (const row of block.rows) expect(row).toHaveLength(block.columns.length);
         }
+        if (block.type === "formula") {
+          expect(block.expression.trim()).not.toBe("");
+          expect(block.where.length, `formula "${block.caption}" defines its symbols`).toBeGreaterThan(0);
+        }
+        if (block.type === "matrix") {
+          expect(block.rowLabels).toHaveLength(block.values.length);
+          for (const row of block.values) expect(row).toHaveLength(block.columnLabels.length);
+          for (const token of block.lookup ?? []) {
+            // A lookup selects the row whose index is the token ID, and that row is labelled with the token.
+            expect(block.rowLabels[token.id], `lookup of "${token.text}"`).toBe(token.text);
+          }
+        }
+        if (block.type === "vectors") {
+          const labels = block.points.map((point) => point.label);
+          expect(labels.filter((label, index) => labels.indexOf(label) !== index)).toEqual([]);
+          for (const arrow of block.arrows ?? []) {
+            expect(labels).toContain(arrow.from);
+            expect(labels).toContain(arrow.to);
+          }
+          for (const label of block.angle ?? []) expect(labels).toContain(label);
+        }
         if (block.type === "flow") {
           // A flow alternates data and the step that transforms it: text → tokenizer → IDs → …
           expect(block.steps.length).toBeGreaterThan(1);
@@ -76,9 +97,10 @@ describe.each(getAllLessons().map((lesson): [string, Lesson] => [lesson.moduleId
 );
 
 describe("lesson registry", () => {
-  it("has a Tokenization lesson and none for modules not yet written", () => {
-    expect(getLesson("tokenization")?.moduleId).toBe("tokenization");
-    for (const id of MODULE_IDS.filter((id) => id !== "tokenization")) {
+  it("has Tokenization and Embeddings lessons and none for modules not yet written", () => {
+    const written = ["tokenization", "embeddings"] as const;
+    for (const id of written) expect(getLesson(id)?.moduleId).toBe(id);
+    for (const id of MODULE_IDS.filter((id) => !written.some((w) => w === id))) {
       expect(getLesson(id)).toBeUndefined();
     }
   });

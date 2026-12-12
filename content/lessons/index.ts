@@ -3,11 +3,13 @@
  * Adding a lesson for another module = write content/lessons/<module>.ts and add it here.
  */
 import type { ModuleId } from "../modules";
+import { embeddingsLesson } from "./embeddings";
 import { tokenizationLesson } from "./tokenization";
 import type { Lesson, LessonBlock, PipelineOutput, TokenPiece } from "./types";
 
 const LESSONS: Partial<Record<ModuleId, Lesson>> = {
   tokenization: tokenizationLesson,
+  embeddings: embeddingsLesson,
 };
 
 export function getLesson(id: ModuleId): Lesson | undefined {
@@ -54,6 +56,14 @@ function blockText(block: LessonBlock): string[] {
         block.note ?? "",
         ...block.steps.flatMap((step) => [step.title, step.description, ...outputText(step.output)]),
       ];
+    case "formula":
+      // The expression is read symbol by symbol, not as prose; its definitions are prose.
+      return [block.caption, ...block.where.map((item) => item.meaning)];
+    case "matrix":
+      // Numbers are glanced at, not read: only captions, labels and notes count.
+      return [block.caption, block.note ?? "", ...block.rowLabels, ...block.columnLabels];
+    case "vectors":
+      return [block.caption, block.note ?? "", ...block.points.map((point) => point.label)];
   }
 }
 
@@ -73,7 +83,11 @@ export function countLessonWords(lesson: Lesson, extraText: readonly string[] = 
   const strings = [
     ...extraText,
     ...lesson.summary,
-    ...lesson.sections.flatMap((section) => [section.title, ...section.blocks.flatMap(blockText)]),
+    ...lesson.sections.flatMap((section) => [
+      section.title,
+      section.objective ?? "",
+      ...section.blocks.flatMap(blockText),
+    ]),
   ];
   return strings.reduce((total, text) => total + countWords(text), 0);
 }

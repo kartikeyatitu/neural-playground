@@ -5,6 +5,8 @@ interface LessonSectionProps {
   title: string;
   /** Position shown before the title, e.g. "01". Omitted for framing sections. */
   number?: string;
+  /** What the reader should be able to do after this section. */
+  objective?: string;
   children: ReactNode;
 }
 
@@ -12,7 +14,7 @@ interface LessonSectionProps {
  * An anchored lesson section. `scroll-mt-24` keeps the heading clear of the sticky
  * 64px header when jumping to #id (the docs' recommended fix for sticky headers).
  */
-export function LessonSection({ id, title, number, children }: LessonSectionProps) {
+export function LessonSection({ id, title, number, objective, children }: LessonSectionProps) {
   const headingId = `${id}-heading`;
   return (
     <section id={id} aria-labelledby={headingId} className="flex scroll-mt-24 flex-col gap-5">
@@ -24,6 +26,12 @@ export function LessonSection({ id, title, number, children }: LessonSectionProp
         )}
         {title}
       </h2>
+      {objective && (
+        <p className="-mt-2 text-sm leading-6 text-muted">
+          <span className="font-medium text-blue-300">Goal: </span>
+          {objective}
+        </p>
+      )}
       {children}
     </section>
   );

@@ -73,15 +73,17 @@ const MODULE_DETAILS: Record<ModuleId, ModuleDetails> = {
     title: "Embeddings",
     summary: "How token IDs become vectors that capture meaning.",
     introduction:
-      "A token ID is only an index. An embedding layer turns each ID into a learned vector, so tokens used in similar contexts end up close together. This module covers embedding tables, vector similarity and what the geometry of an embedding space can and cannot tell you.",
+      "A token ID is only an index. An embedding layer turns each ID into a learned vector, so tokens used in similar contexts tend to end up close together. This module covers embedding tables and lookup, how embeddings are learned, vector similarity, and what the geometry of an embedding space can and cannot tell you.",
     objectives: [
-      "Describe an embedding table as a learned matrix indexed by token ID.",
-      "Measure similarity between vectors with the dot product and cosine similarity.",
-      "Interpret distances and directions in an embedding space.",
-      "Explain why embeddings are learned jointly with the rest of the model.",
+      "Explain why token IDs are categorical labels and why a model needs vectors instead.",
+      "Describe the embedding matrix and perform an embedding lookup by hand.",
+      "Trace how a gradient step updates the embedding rows used in a batch.",
+      "Compute dot products and cosine similarities, and interpret them with care.",
+      "Explain how token embeddings and positional information form the Transformer's input.",
+      "Distinguish static token embeddings from contextual hidden states.",
     ],
     prerequisites: ["tokenization"],
-    availability: { learn: "overview", experiment: false, implement: false },
+    availability: { learn: "lesson", experiment: false, implement: false },
     featured: true,
   },
   "positional-encoding": {

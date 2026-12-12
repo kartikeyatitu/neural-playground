@@ -21,7 +21,7 @@ export function Panel({ title, headingId, aside, description, className = "", ch
     >
       <div className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 id={headingId} className="text-base font-semibold text-fg">
+          <h3 id={headingId} className="scroll-mt-24 text-base font-semibold text-fg">
             {title}
           </h3>
           {aside}

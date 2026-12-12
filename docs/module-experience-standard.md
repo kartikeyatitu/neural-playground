@@ -44,6 +44,12 @@ Rules:
 - [ ] Summary
 - [ ] Knowledge checks
 
+Lessons are typed data (`content/lessons/types.ts`) rendered by the shared `LessonView`. Available
+blocks: paragraph, list, callout, definitions, tokens, table, flow, pipeline, `formula` (every
+symbol defined), `matrix` (with optional highlighted lookup) and `vectors` (2D diagram with arrows
+and angles). Sections may state an `objective`. Compute worked numbers from example data
+rather than typing them, and label all illustrative values.
+
 ## Experiment: explore interactively
 
 - [ ] Interactive controls with keyboard access
@@ -74,7 +80,7 @@ Implementations run as compiled code. Never evaluate learner-supplied code with 
 | Module | Learn | Experiment | Implement |
 | --- | --- | --- | --- |
 | 01 Tokenization | Lesson | Available | Available (12 lessons, on branch `feature/tokenization-implement`) |
-| 02 Embeddings | Overview | Upcoming | Upcoming |
+| 02 Embeddings | Lesson | Upcoming | Upcoming |
 | 03 Positional Encoding | Overview | Upcoming | Upcoming |
 | 04 Self-Attention | Overview | Upcoming | Upcoming |
 | 05 Multi-Head Attention | Overview | Upcoming | Upcoming |
@@ -85,5 +91,6 @@ Implementations run as compiled code. Never evaluate learner-supplied code with 
 ### Gaps against this standard
 
 - **Tokenization Learn** has no knowledge checks yet. Mathematical explanations do not apply.
+- **Embeddings Learn** has no knowledge checks yet.
 - **Tokenization Implement** shows tested exercise solutions; learners cannot edit and run their own code.
-- **Modules 02–08** have an overview only: introduction, prerequisites and objectives.
+- **Modules 03–08** have an overview only: introduction, prerequisites and objectives.

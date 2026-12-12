@@ -71,8 +71,14 @@ describe("getExperienceStatus", () => {
     }
   });
 
+  it("reports Embeddings Learn as available, with Experiment and Implement still upcoming", () => {
+    expect(getExperienceStatus("embeddings", "learn")).toBe("available");
+    expect(getExperienceStatus("embeddings", "experiment")).toBe("upcoming");
+    expect(getExperienceStatus("embeddings", "implement")).toBe("upcoming");
+  });
+
   it("reports an overview, not a full lesson, for modules without one", () => {
-    for (const id of MODULE_IDS.filter((id) => id !== "tokenization")) {
+    for (const id of MODULE_IDS.filter((id) => id !== "tokenization" && id !== "embeddings")) {
       expect(getExperienceStatus(id, "learn")).toBe("overview");
       expect(getExperienceStatus(id, "experiment")).toBe("upcoming");
       expect(getExperienceStatus(id, "implement")).toBe("upcoming");
