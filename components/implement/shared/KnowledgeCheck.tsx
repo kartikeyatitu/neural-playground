@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import { RichText } from "@/components/learn/lesson/RichText";
-import type { QuizQuestion } from "@/content/implement/tokenization/lessons";
+import type { QuizQuestion } from "@/content/implement/types";
 
 function Question({ question, number }: { question: QuizQuestion; number: number }) {
   const name = useId();

@@ -13,10 +13,24 @@ interface InputWorkspaceProps {
   onLoadPreset: (text: string) => void;
   onClear: () => void;
   onReset: () => void;
+  /** What the last run produced, so pressing Run gives visible feedback next to the button. */
+  lastRun: { algorithm: string; tokens: number; unknown: number };
+  /** Heading of the panel that shows the tokens, for the "jump to results" link. */
+  resultsHeadingId: string;
 }
 
 /** Text editor, live counts, Run / Clear / Reset, and example presets. */
-export function InputWorkspace({ draft, text, onEdit, onRun, onLoadPreset, onClear, onReset }: InputWorkspaceProps) {
+export function InputWorkspace({
+  draft,
+  text,
+  onEdit,
+  onRun,
+  onLoadPreset,
+  onClear,
+  onReset,
+  lastRun,
+  resultsHeadingId,
+}: InputWorkspaceProps) {
   const inputId = useId();
   const hintId = useId();
   const presetsLabelId = useId();
@@ -54,7 +68,8 @@ export function InputWorkspace({ draft, text, onEdit, onRun, onLoadPreset, onCle
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={onRun} disabled={!dirty} className={BUTTON.primary}>
+        {/* Always enabled: a greyed-out Run after a run looked stuck, because the results appear further down. */}
+        <button type="button" onClick={onRun} className={BUTTON.primary}>
           Run
         </button>
         <button type="button" onClick={onClear} disabled={draft === ""} className={BUTTON.secondary}>
@@ -67,7 +82,16 @@ export function InputWorkspace({ draft, text, onEdit, onRun, onLoadPreset, onCle
           {dirty ? (
             <span className="text-amber-200">Edited: press Run to update the results.</span>
           ) : (
-            "Results below match this text."
+            <>
+              Ran {lastRun.algorithm}: {lastRun.tokens} {lastRun.tokens === 1 ? "token" : "tokens"}
+              {lastRun.unknown > 0 && `, ${lastRun.unknown} unknown`}.{" "}
+              <a
+                href={`#${resultsHeadingId}`}
+                className="rounded text-blue-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                Jump to the tokens ↓
+              </a>
+            </>
           )}
         </p>
       </div>

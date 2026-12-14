@@ -109,6 +109,8 @@ export function TokenizationLab() {
           onLoadPreset={(text) => dispatch({ type: "loadPreset", text })}
           onClear={() => dispatch({ type: "clear" })}
           onReset={() => dispatch({ type: "reset" })}
+          lastRun={{ algorithm: result.config.label, tokens: result.tokens.length, unknown: result.unknownCount }}
+          resultsHeadingId="lab-tokens-heading"
         />
         <AlgorithmSelector
           algorithm={state.algorithm}

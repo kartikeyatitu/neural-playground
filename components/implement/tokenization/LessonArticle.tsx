@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 import { RichText } from "@/components/learn/lesson/RichText";
 import { CODE_SNIPPETS } from "@/content/implement/tokenization/code-snippets.generated";
 import type { ImplementLesson } from "@/content/implement/tokenization/lessons";
-import { CodeBlock } from "./CodeBlock";
-import { KnowledgeCheck } from "./KnowledgeCheck";
+import { CodeBlock } from "@/components/implement/shared/CodeBlock";
+import { KnowledgeCheck } from "@/components/implement/shared/KnowledgeCheck";
 import { LessonRunner } from "./LessonRunner";
 import { LessonTests } from "./LessonTests";
 
