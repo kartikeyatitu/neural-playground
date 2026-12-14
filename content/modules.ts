@@ -83,7 +83,7 @@ const MODULE_DETAILS: Record<ModuleId, ModuleDetails> = {
       "Distinguish static token embeddings from contextual hidden states.",
     ],
     prerequisites: ["tokenization"],
-    availability: { learn: "lesson", experiment: false, implement: false },
+    availability: { learn: "lesson", experiment: true, implement: true },
     featured: true,
   },
   "positional-encoding": {

@@ -80,7 +80,7 @@ Implementations run as compiled code. Never evaluate learner-supplied code with 
 | Module | Learn | Experiment | Implement |
 | --- | --- | --- | --- |
 | 01 Tokenization | Lesson | Available | Available (12 lessons, on branch `feature/tokenization-implement`) |
-| 02 Embeddings | Lesson | Upcoming | Upcoming |
+| 02 Embeddings | Lesson | Available (lookup, matrix size, similarity; training and positions planned) | Available (1 lesson: vectors; 7 planned) |
 | 03 Positional Encoding | Overview | Upcoming | Upcoming |
 | 04 Self-Attention | Overview | Upcoming | Upcoming |
 | 05 Multi-Head Attention | Overview | Upcoming | Upcoming |
@@ -92,5 +92,7 @@ Implementations run as compiled code. Never evaluate learner-supplied code with 
 
 - **Tokenization Learn** has no knowledge checks yet. Mathematical explanations do not apply.
 - **Embeddings Learn** has no knowledge checks yet.
+- **Embeddings Experiment** has three of its planned explorers; training and positional embeddings are not built yet.
+- **Embeddings Implement** has one lesson; the course outline marks the other seven as planned.
 - **Tokenization Implement** shows tested exercise solutions; learners cannot edit and run their own code.
 - **Modules 03–08** have an overview only: introduction, prerequisites and objectives.

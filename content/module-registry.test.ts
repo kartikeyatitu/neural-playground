@@ -71,10 +71,10 @@ describe("getExperienceStatus", () => {
     }
   });
 
-  it("reports Embeddings Learn as available, with Experiment and Implement still upcoming", () => {
-    expect(getExperienceStatus("embeddings", "learn")).toBe("available");
-    expect(getExperienceStatus("embeddings", "experiment")).toBe("upcoming");
-    expect(getExperienceStatus("embeddings", "implement")).toBe("upcoming");
+  it("reports all three Embeddings experiences as available", () => {
+    for (const experience of ["learn", "experiment", "implement"] as const) {
+      expect(getExperienceStatus("embeddings", experience)).toBe("available");
+    }
   });
 
   it("reports an overview, not a full lesson, for modules without one", () => {

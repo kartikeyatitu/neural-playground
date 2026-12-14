@@ -12,7 +12,10 @@ export function EmbeddingsExperiment() {
         <h2 className="text-xl font-semibold tracking-tight text-fg sm:text-2xl">Embeddings Lab</h2>
         <p className="max-w-3xl text-base leading-7 text-muted">
           Follow token IDs into the embedding matrix: select tokens, watch rows light up, edit the numbers and see
-          what the size of the table costs.
+          what the size of the table costs, then compare vectors by dot product and cosine similarity.
+        </p>
+        <p className="max-w-3xl text-sm leading-6 text-muted">
+          Explorers for a training step and for positional embeddings are not built yet; they will be added in a later update.
         </p>
       </header>
 
