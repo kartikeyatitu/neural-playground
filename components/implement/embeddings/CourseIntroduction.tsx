@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { moduleHref } from "@/content/module-registry";
-import { PLANNED_LESSONS } from "@/content/implement/embeddings/lessons";
+import { COURSE_LESSONS } from "@/content/implement/embeddings/lessons";
 
 const KINDS = [
   {
@@ -23,9 +23,9 @@ export function CourseIntroduction() {
     <article className="flex min-w-0 flex-col gap-8">
       <section className="flex flex-col gap-3">
         <p className="text-base leading-7 text-muted">
-          Here you build the operations behind embeddings in TypeScript, one lesson at a time: create and check vectors, measure
-          them, and later look up embedding rows, compare them and update them. Each lesson pairs a short explanation with real
-          code, tests and an exercise.
+          Here you build the operations behind embeddings in TypeScript, one lesson at a time: vectors, the embedding matrix,
+          lookup, similarity, a training step, positional vectors, and finally the whole pipeline from text to Transformer input.
+          Each lesson pairs a short explanation with real code, tests and an exercise.
         </p>
         <p className="text-sm leading-6 text-muted">
           New to embeddings? Start with the{" "}
@@ -61,20 +61,18 @@ export function CourseIntroduction() {
           Course outline
         </h4>
         <ol className="flex flex-col gap-2">
-          <li className="flex items-start gap-3 rounded-lg border border-accent/50 bg-accent/10 px-3 py-2">
-            <span className="font-mono text-xs leading-5 text-blue-300">01</span>
-            <span className="flex flex-col">
-              <span className="text-sm font-medium text-fg">Understanding and creating vectors</span>
-              <span className="text-xs text-muted">Available now</span>
-            </span>
-          </li>
-          {PLANNED_LESSONS.map((lesson, index) => (
-            <li key={lesson.title} className="flex items-start gap-3 rounded-lg border border-dashed border-line px-3 py-2">
-              <span className="font-mono text-xs leading-5 text-muted">{String(index + 2).padStart(2, "0")}</span>
-              <span className="flex flex-col">
-                <span className="text-sm text-muted">{lesson.title}</span>
-                <span className="text-xs text-muted">Planned, not built yet · {lesson.summary}</span>
-              </span>
+          {COURSE_LESSONS.filter((lesson) => lesson.id !== "how-this-lab-works").map((lesson, index) => (
+            <li key={lesson.id}>
+              <a
+                href={`#${lesson.id}`}
+                className="flex items-start gap-3 rounded-lg border border-line px-3 py-2 hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <span className="font-mono text-xs leading-5 text-blue-300">{String(index + 1).padStart(2, "0")}</span>
+                <span className="flex flex-col">
+                  <span className="text-sm font-medium text-fg">{lesson.title}</span>
+                  <span className="text-xs text-muted">{lesson.summary}</span>
+                </span>
+              </a>
             </li>
           ))}
         </ol>

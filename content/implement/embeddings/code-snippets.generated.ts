@@ -22,6 +22,126 @@ export const CODE_SNIPPETS: Readonly<Record<string, CodeSnippet>> = {
     "file": "lib/embeddings-course/vectors.ts",
     "code": "/** ‖v‖ = √(v₁² + v₂² + … + vₙ²), which is the same as √(v · v). */\nexport function magnitude(v: Vector): number {\n  const problem = validatePair(v, v);\n  if (problem) throw new VectorError(problem);\n  return norm(v); // from lib/embeddings/vector-math.ts\n}"
   },
+  "embedding-matrix": {
+    "file": "lib/embeddings-course/matrix.ts",
+    "code": "/** A V × d table: row t is the embedding of vocabulary[t]. */\nexport interface EmbeddingMatrix {\n  readonly vocabulary: readonly string[];\n  readonly values: readonly Vector[];\n}\n\n/** One row per token, d columns, filled with small repeatable random values as at initialisation. */\nexport function createEmbeddingMatrix(vocabulary: readonly string[], dimension: number, seed = 1): EmbeddingMatrix {\n  if (vocabulary.length === 0) throw new EmbeddingError(\"empty-vocabulary\", \"The vocabulary needs at least one token.\");\n  const duplicate = vocabulary.find((token, i) => vocabulary.indexOf(token) !== i);\n  if (duplicate !== undefined) throw new EmbeddingError(\"duplicate-token\", `“${duplicate}” appears twice; every token needs its own row.`);\n  if (!Number.isInteger(dimension) || dimension < 1) throw new EmbeddingError(\"invalid-dimension\", \"The dimension must be a positive whole number.\");\n  if (vocabulary.length * dimension > MAX_CREATED_VALUES) {\n    throw new EmbeddingError(\"invalid-dimension\", `This lab creates tables of at most ${MAX_CREATED_VALUES.toLocaleString(\"en-US\")} values.`);\n  }\n  return { vocabulary: [...vocabulary], values: seededTable(vocabulary.length, dimension, seed) };\n}"
+  },
+  "matrix-shape": {
+    "file": "lib/embeddings-course/matrix.ts",
+    "code": "export interface MatrixShape {\n  rows: number; // V: one per token\n  columns: number; // d: the embedding dimension\n  parameters: number; // V × d learned numbers\n  bytesFp32: number; // 4 bytes each\n  bytesFp16: number; // 2 bytes each\n}\n\n/** Size and memory of a V × d table, without creating it. */\nexport function matrixShape(v: number, d: number): MatrixShape {\n  return {\n    rows: v,\n    columns: d,\n    parameters: parameterCount(v, d),\n    bytesFp32: memoryBytes(v, d, BYTES_PER_VALUE.fp32),\n    bytesFp16: memoryBytes(v, d, BYTES_PER_VALUE.fp16),\n  };\n}"
+  },
+  "get-row": {
+    "file": "lib/embeddings-course/matrix.ts",
+    "code": "/** Row `id` of the table. IDs are whole numbers from 0 to V − 1. */\nexport function getRow(matrix: EmbeddingMatrix, id: number): Vector {\n  if (!Number.isInteger(id) || id < 0 || id >= matrix.values.length) {\n    throw new EmbeddingError(\"id-out-of-range\", `Token ID ${id} is not between 0 and ${matrix.values.length - 1}.`);\n  }\n  return matrix.values[id] as Vector;\n}"
+  },
+  "token-ids": {
+    "file": "lib/embeddings-course/lookup.ts",
+    "code": "/** The token ID for every token in `text`, using the matrix's vocabulary. Unknown tokens are an error. */\nexport function tokenIds(matrix: EmbeddingMatrix, text: string): number[] {\n  return tokenizeToy(text, matrix.vocabulary).tokens.map((token) => {\n    if (token.id === null) throw new EmbeddingError(\"unknown-token\", `“${token.text}” is not in the vocabulary.`);\n    return token.id;\n  });\n}"
+  },
+  "lookup-sequence": {
+    "file": "lib/embeddings-course/lookup.ts",
+    "code": "/** One row per ID, in order. Repeated IDs give repeated (identical) rows. */\nexport function lookupSequence(matrix: EmbeddingMatrix, ids: readonly number[]): Vector[] {\n  return ids.map((id) => getRow(matrix, id));\n}"
+  },
+  "one-hot-lookup": {
+    "file": "lib/embeddings-course/lookup.ts",
+    "code": "/** The same lookup as a matrix product: onehot(id) · E keeps only row `id`. */\nexport function oneHotLookup(matrix: EmbeddingMatrix, id: number): number[] {\n  getRow(matrix, id); // same validation as a direct lookup\n  return vectorTimesMatrix(oneHot(id, matrix.values.length), matrix.values);\n}"
+  },
+  "cosine-similarity": {
+    "file": "lib/embeddings-course/similarity.ts",
+    "code": "/** cos θ = (a · b) / (‖a‖ ‖b‖), between −1 and 1. Undefined, so an error, for a zero vector. */\nexport function cosineSimilarity(a: Vector, b: Vector): number {\n  const result = analyseVectors(a, b);\n  if (!result.ok) throw new EmbeddingError(\"invalid-dimension\", `Cannot compare these vectors (${result.reason}).`);\n  if (!result.cosine.defined) throw new EmbeddingError(\"zero-vector\", \"A zero vector has no direction, so cosine similarity is undefined.\");\n  return result.cosine.value;\n}"
+  },
+  "most-similar": {
+    "file": "lib/embeddings-course/similarity.ts",
+    "code": "/** The k tokens whose rows point most nearly the same way as `token`'s row. */\nexport function mostSimilar(matrix: EmbeddingMatrix, token: string, k: number): Neighbour[] {\n  const id = matrix.vocabulary.indexOf(token);\n  if (id === -1) throw new EmbeddingError(\"unknown-token\", `“${token}” is not in the vocabulary.`);\n  return nearestNeighbours(matrix.vocabulary, matrix.values, id, k);\n}"
+  },
+  "train-steps": {
+    "file": "lib/embeddings-course/train.ts",
+    "code": "/** Repeats the training step: each step starts from the previous step's updated embedding. */\nexport function trainSteps(problem: TrainingProblem, learningRate: number, steps: number): TrainingStepResult[] {\n  if (!Number.isInteger(steps) || steps < 1 || steps > 50) throw new EmbeddingError(\"invalid-input\", \"Steps must be a whole number from 1 to 50.\");\n  const history: TrainingStepResult[] = [];\n  let embedding = problem.embedding;\n  for (let i = 0; i < steps; i++) {\n    const result = trainingStep({ ...problem, embedding }, learningRate);\n    history.push(result);\n    embedding = result.updated;\n  }\n  return history;\n}"
+  },
+  "update-row": {
+    "file": "lib/embeddings-course/train.ts",
+    "code": "/** Gradient descent on one row: E[id] ← E[id] − η · gradient. Every other row is unchanged. */\nexport function updateRow(matrix: EmbeddingMatrix, id: number, gradient: Vector, learningRate: number): EmbeddingMatrix {\n  const row = matrix.values[id];\n  if (!Number.isInteger(id) || !row) throw new EmbeddingError(\"id-out-of-range\", `Token ID ${id} is not in the table.`);\n  const values = matrix.values.map((r, i) => (i === id ? subtract(r, scale(gradient, learningRate)) : r));\n  return { vocabulary: matrix.vocabulary, values };\n}"
+  },
+  "embed-text": {
+    "file": "lib/embeddings-course/pipeline.ts",
+    "code": "/** Every stage from text to the vectors the first Transformer block receives. */\nexport function embedText(matrix: EmbeddingMatrix, positionTable: Matrix, text: string): PipelineResult {\n  const tokens = tokenizeToy(text, matrix.vocabulary).tokens.map((t) => t.text);\n  const ids = tokenIds(matrix, text); // 1. text → IDs (unknown tokens are an error)\n  if (ids.length > positionTable.length) {\n    throw new EmbeddingError(\"too-long\", `This position table covers ${positionTable.length} positions; the text has ${ids.length} tokens.`);\n  }\n  const embeddings = lookupSequence(matrix, ids); // 2. IDs → rows of E\n  const positions = positionTable.slice(0, ids.length); // 3. one position vector per position\n  const inputs = addPositions(embeddings, positions); // 4. X = E + P\n  return { tokens, ids, embeddings, positions, inputs };\n}"
+  },
+  "compare-positions": {
+    "file": "lib/embeddings-course/pipeline.ts",
+    "code": "/** Cosine similarity between two positions, before and after adding position vectors. */\nexport function comparePositions(result: PipelineResult, i: number, j: number): { embeddings: number; inputs: number } {\n  const [ei, ej, xi, xj] = [result.embeddings[i], result.embeddings[j], result.inputs[i], result.inputs[j]];\n  if (!ei || !ej || !xi || !xj) throw new EmbeddingError(\"id-out-of-range\", \"Both positions must be in the sequence.\");\n  return { embeddings: cosineSimilarity(ei, ej), inputs: cosineSimilarity(xi, xj) };\n}"
+  },
+  "get-row-v1": {
+    "file": "lib/embeddings-course/candidates.ts",
+    "code": "export function getRowV1(matrix: EmbeddingMatrix, id: number): Vector {\n  if (!Number.isInteger(id) || id < 0 || id > matrix.values.length) throw new RangeError(`Token ID ${id} is out of range`);\n  return matrix.values[id] as Vector;\n}"
+  },
+  "get-row-v2": {
+    "file": "lib/embeddings-course/candidates.ts",
+    "code": "export function getRowV2(matrix: EmbeddingMatrix, id: number): Vector {\n  if (!Number.isInteger(id) || id < 0 || id >= matrix.values.length) throw new RangeError(`Token ID ${id} is out of range`);\n  return matrix.values[id] as Vector;\n}"
+  },
+  "get-row-v3": {
+    "file": "lib/embeddings-course/candidates.ts",
+    "code": "export function getRowV3(matrix: EmbeddingMatrix, id: number): Vector {\n  const row = matrix.values[id - 1];\n  if (!row) throw new RangeError(`Token ID ${id} is out of range`);\n  return row;\n}"
+  },
+  "lookup-v1": {
+    "file": "lib/embeddings-course/candidates.ts",
+    "code": "export function lookupV1(matrix: EmbeddingMatrix, ids: readonly number[]): Vector[] {\n  const unique = ids.filter((id, i) => ids.indexOf(id) === i);\n  return unique.map((id) => matrix.values[id] as Vector);\n}"
+  },
+  "lookup-v2": {
+    "file": "lib/embeddings-course/candidates.ts",
+    "code": "export function lookupV2(matrix: EmbeddingMatrix, ids: readonly number[]): Vector[] {\n  return [...ids].sort((a, b) => a - b).map((id) => matrix.values[id] as Vector);\n}"
+  },
+  "lookup-v3": {
+    "file": "lib/embeddings-course/candidates.ts",
+    "code": "export function lookupV3(matrix: EmbeddingMatrix, ids: readonly number[]): Vector[] {\n  return ids.map((id) => {\n    const row = matrix.values[id];\n    if (!Number.isInteger(id) || !row) throw new RangeError(`Token ID ${id} is out of range`);\n    return row;\n  });\n}"
+  },
+  "rank-v1": {
+    "file": "lib/embeddings-course/candidates.ts",
+    "code": "export function rankV1(vocabulary: readonly string[], values: Matrix, queryId: number, k: number): string[] {\n  const query = values[queryId] ?? [];\n  return values\n    .map((row, id) => ({ id, score: id === queryId || norm(row) === 0 ? null : dot(query, row) }))\n    .filter((entry): entry is { id: number; score: number } => entry.score !== null)\n    .sort((a, b) => b.score - a.score || a.id - b.id)\n    .slice(0, k)\n    .map((entry) => vocabulary[entry.id] ?? \"\");\n}"
+  },
+  "rank-v2": {
+    "file": "lib/embeddings-course/candidates.ts",
+    "code": "export function rankV2(vocabulary: readonly string[], values: Matrix, queryId: number, k: number): string[] {\n  const query = values[queryId] ?? [];\n  return values\n    .map((row, id) => ({ id, score: norm(row) === 0 ? null : cosine(query, row) }))\n    .filter((entry): entry is { id: number; score: number } => entry.score !== null)\n    .sort((a, b) => b.score - a.score || a.id - b.id)\n    .slice(0, k)\n    .map((entry) => vocabulary[entry.id] ?? \"\");\n}"
+  },
+  "rank-v3": {
+    "file": "lib/embeddings-course/candidates.ts",
+    "code": "export function rankV3(vocabulary: readonly string[], values: Matrix, queryId: number, k: number): string[] {\n  const query = values[queryId] ?? [];\n  return values\n    .map((row, id) => ({ id, score: id === queryId || norm(row) === 0 ? null : cosine(query, row) }))\n    .filter((entry): entry is { id: number; score: number } => entry.score !== null)\n    .sort((a, b) => b.score - a.score || a.id - b.id)\n    .slice(0, k)\n    .map((entry) => vocabulary[entry.id] ?? \"\");\n}"
+  },
+  "update-v1": {
+    "file": "lib/embeddings-course/candidates.ts",
+    "code": "export function updateV1(embedding: Vector, gradient: Vector, learningRate: number): number[] {\n  return add(embedding, scale(gradient, learningRate));\n}"
+  },
+  "update-v2": {
+    "file": "lib/embeddings-course/candidates.ts",
+    "code": "export function updateV2(embedding: Vector, gradient: Vector, learningRate: number): number[] {\n  return subtract(embedding, scale(gradient, learningRate));\n}"
+  },
+  "update-v3": {
+    "file": "lib/embeddings-course/candidates.ts",
+    "code": "export function updateV3(embedding: Vector, gradient: Vector, learningRate: number): number[] {\n  void learningRate;\n  return subtract(embedding, gradient);\n}"
+  },
+  "positions-v1": {
+    "file": "lib/embeddings-course/candidates.ts",
+    "code": "export function positionsV1(tokenRows: Matrix, positionTable: Matrix): number[][] {\n  if (tokenRows.length > positionTable.length) throw new RangeError(\"Sequence longer than the position table\");\n  return tokenRows.map((row, i) => add(row, positionTable[i] ?? []));\n}"
+  },
+  "positions-v2": {
+    "file": "lib/embeddings-course/candidates.ts",
+    "code": "export function positionsV2(tokenRows: Matrix, positionTable: Matrix): number[][] {\n  return tokenRows.map((row) => add(row, positionTable[0] ?? []));\n}"
+  },
+  "positions-v3": {
+    "file": "lib/embeddings-course/candidates.ts",
+    "code": "export function positionsV3(tokenRows: Matrix, positionTable: Matrix): number[][] {\n  return tokenRows.map((row, i) => [...row, ...(positionTable[i] ?? [])]);\n}"
+  },
+  "pipeline-v1": {
+    "file": "lib/embeddings-course/candidates.ts",
+    "code": "export function pipelineV1(matrix: EmbeddingMatrix, positionTable: Matrix, text: string): number[][] {\n  const ids = tokenizeToy(text, matrix.vocabulary).tokens.map((t) => {\n    if (t.id === null) throw new RangeError(`Unknown token “${t.text}”`);\n    return t.id;\n  });\n  return ids.map((id, position) => add(matrix.values[id + position] ?? [], positionTable[position] ?? []));\n}"
+  },
+  "pipeline-v2": {
+    "file": "lib/embeddings-course/candidates.ts",
+    "code": "export function pipelineV2(matrix: EmbeddingMatrix, positionTable: Matrix, text: string): number[][] {\n  void positionTable;\n  const ids = tokenizeToy(text, matrix.vocabulary).tokens.map((t) => {\n    if (t.id === null) throw new RangeError(`Unknown token “${t.text}”`);\n    return t.id;\n  });\n  return ids.map((id) => [...(matrix.values[id] ?? [])]);\n}"
+  },
+  "pipeline-v3": {
+    "file": "lib/embeddings-course/candidates.ts",
+    "code": "export function pipelineV3(matrix: EmbeddingMatrix, positionTable: Matrix, text: string): number[][] {\n  const ids = tokenizeToy(text, matrix.vocabulary).tokens.map((t) => {\n    if (t.id === null) throw new RangeError(`Unknown token “${t.text}”`);\n    return t.id;\n  });\n  if (ids.length > positionTable.length) throw new RangeError(\"Sequence longer than the position table\");\n  return ids.map((id, position) => add(matrix.values[id] ?? [], positionTable[position] ?? []));\n}"
+  },
   "validatePair": {
     "file": "lib/embeddings/similarity.ts",
     "code": "export function validatePair(a: Vector, b: Vector): VectorProblem | null {\n  if (a.length === 0 || b.length === 0) return \"empty\";\n  if (a.length !== b.length) return \"dimension-mismatch\";\n  if (![...a, ...b].every(Number.isFinite)) return \"non-finite\";\n  return null;\n}"
@@ -37,5 +157,41 @@ export const CODE_SNIPPETS: Readonly<Record<string, CodeSnippet>> = {
   "norm": {
     "file": "lib/embeddings/vector-math.ts",
     "code": "/** Euclidean length ‖v‖. */\nexport function norm(v: Vector): number {\n  return Math.sqrt(dot(v, v));\n}"
+  },
+  "normalize": {
+    "file": "lib/embeddings/vector-math.ts",
+    "code": "/** v / ‖v‖: the unit vector in v's direction. Throws for a zero vector, which has no direction. */\nexport function normalize(v: Vector): number[] {\n  const length = norm(v);\n  if (length === 0) throw new RangeError(\"A zero vector has no direction to normalise\");\n  return v.map((value) => value / length);\n}"
+  },
+  "oneHot": {
+    "file": "lib/embeddings/vector-math.ts",
+    "code": "/** One-hot vector of the given size with a 1 at `index`. */\nexport function oneHot(index: number, size: number): number[] {\n  if (!Number.isInteger(index) || index < 0 || index >= size) {\n    throw new RangeError(`Index ${index} is outside 0…${size - 1}`);\n  }\n  return Array.from({ length: size }, (_, i) => (i === index ? 1 : 0));\n}"
+  },
+  "vectorTimesMatrix": {
+    "file": "lib/embeddings/vector-math.ts",
+    "code": "/** Row vector × matrix: v (1 × rows) · M (rows × columns). */\nexport function vectorTimesMatrix(v: Vector, m: Matrix): number[] {\n  if (v.length !== m.length) throw new RangeError(\"Vector length must equal the number of matrix rows\");\n  const columns = m[0]?.length ?? 0;\n  return Array.from({ length: columns }, (_, column) =>\n    m.reduce((sum, row, rowIndex) => sum + (v[rowIndex] ?? 0) * (row[column] ?? 0), 0),\n  );\n}"
+  },
+  "tokenizeToy": {
+    "file": "lib/embeddings/lookup.ts",
+    "code": "/** Lowercase, split, and map each piece to its ID in `vocabulary` (null if absent). */\nexport function tokenizeToy(text: string, vocabulary: readonly string[]): ToyTokenization {\n  const pieces = text.slice(0, MAX_LOOKUP_INPUT).toLowerCase().match(WORD_OR_SYMBOL) ?? [];\n  const tokens = pieces.slice(0, MAX_LOOKUP_TOKENS).map((piece) => {\n    const index = vocabulary.indexOf(piece);\n    return { text: piece, id: index === -1 ? null : index };\n  });\n  return { tokens, truncated: pieces.length > MAX_LOOKUP_TOKENS };\n}"
+  },
+  "nearestNeighbours": {
+    "file": "lib/embeddings/neighbours.ts",
+    "code": "export function nearestNeighbours(vocabulary: readonly string[], values: Matrix, queryId: number, k: number): Neighbour[] {\n  const query = values[queryId];\n  if (!Number.isInteger(queryId) || !query) throw new RangeError(`Token ID ${queryId} is not in the table`);\n  if (!Number.isInteger(k) || k < 1) throw new RangeError(\"k must be a positive whole number\");\n  const scored: Neighbour[] = [];\n  values.forEach((row, id) => {\n    if (id === queryId) return;\n    const result = analyseVectors(query, row);\n    if (result.ok && result.cosine.defined) {\n      scored.push({ id, token: vocabulary[id] ?? `#${id}`, cosine: result.cosine.value, degrees: result.cosine.degrees });\n    }\n  });\n  return scored.sort((a, b) => b.cosine - a.cosine || a.id - b.id).slice(0, k);\n}"
+  },
+  "evaluate": {
+    "file": "lib/embeddings/training.ts",
+    "code": "/** Forward pass and loss for an embedding vector. */\nexport function evaluate(embedding: Vector, outputs: readonly Vector[], target: number): Evaluation {\n  validate({ embedding, outputs, target });\n  const logits = outputs.map((output) => dot(embedding, output));\n  const probabilities = softmax(logits);\n  return { logits, probabilities, loss: -Math.log(probabilities[target] ?? 0) };\n}"
+  },
+  "embeddingGradient": {
+    "file": "lib/embeddings/training.ts",
+    "code": "/** ∂L/∂e = Σ_k (p_k − y_k) · w_k, where y is 1 for the target and 0 otherwise. */\nexport function embeddingGradient(probabilities: Vector, outputs: readonly Vector[], target: number): number[] {\n  const first = outputs[0];\n  if (!first) throw new RangeError(\"No output vectors\");\n  return outputs.reduce<number[]>(\n    (sum, output, k) => add(sum, scale(output, (probabilities[k] ?? 0) - (k === target ? 1 : 0))),\n    first.map(() => 0),\n  );\n}"
+  },
+  "trainingStep": {
+    "file": "lib/embeddings/training.ts",
+    "code": "/** One gradient-descent step on the embedding. Throws for a learning rate that is not positive and finite. */\nexport function trainingStep(problem: TrainingProblem, learningRate: number): TrainingStepResult {\n  if (!Number.isFinite(learningRate) || learningRate <= 0) {\n    throw new RangeError(\"The learning rate must be a positive number\");\n  }\n  const { embedding, outputs, target } = problem;\n  const before = evaluate(embedding, outputs, target);\n  const gradient = embeddingGradient(before.probabilities, outputs, target);\n  const updated = subtract(embedding, scale(gradient, learningRate));\n  return { before, gradient, learningRate, updated, after: evaluate(updated, outputs, target) };\n}"
+  },
+  "addPositions": {
+    "file": "lib/embeddings/positional.ts",
+    "code": "export function addPositions(tokenRows: Matrix, positionTable: Matrix): number[][] {\n  if (tokenRows.length > positionTable.length) {\n    throw new RangeError(`The sequence has ${tokenRows.length} tokens but the position table only covers ${positionTable.length} positions`);\n  }\n  return tokenRows.map((row, i) => {\n    const position = positionTable[i] ?? [];\n    if (position.length !== row.length) throw new RangeError(\"Token and position vectors must have the same dimension\");\n    return add(row, position); // X[i] = E[t_i] + P[i]\n  });\n}"
   }
 };

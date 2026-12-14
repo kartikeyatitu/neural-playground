@@ -8,7 +8,16 @@ import { dimension, dotProduct, magnitude } from "../../../lib/embeddings-course
 import { formatCompact } from "../../../lib/embeddings/similarity";
 import type { QuizQuestion } from "../types";
 
-export const EMBEDDINGS_LESSON_IDS = ["how-this-lab-works", "vectors"] as const;
+export const EMBEDDINGS_LESSON_IDS = [
+  "how-this-lab-works",
+  "vectors",
+  "embedding-matrix",
+  "embedding-lookup",
+  "similarity",
+  "training",
+  "positions",
+  "pipeline",
+] as const;
 export type EmbeddingsLessonId = (typeof EMBEDDINGS_LESSON_IDS)[number];
 
 export interface CourseLessonInfo {
@@ -20,17 +29,12 @@ export interface CourseLessonInfo {
 export const COURSE_LESSONS: readonly CourseLessonInfo[] = [
   { id: "how-this-lab-works", title: "How this lab works", summary: "What you read, what runs, what is tested" },
   { id: "vectors", title: "Understanding and creating vectors", summary: "Dimension, dot product, magnitude" },
-];
-
-/** Lessons not built yet. Shown as a plan, never as available content. */
-export const PLANNED_LESSONS: readonly { title: string; summary: string }[] = [
-  { title: "Vector operations", summary: "Add, subtract, scale and normalise vectors" },
-  { title: "The embedding table", summary: "A vocabulary and a V × d matrix" },
-  { title: "Embedding lookup", summary: "From token IDs to rows" },
-  { title: "Similarity", summary: "Cosine similarity and angles" },
-  { title: "Nearest neighbours", summary: "Finding the closest vectors, and what that does not prove" },
-  { title: "A training step", summary: "How a gradient changes an embedding row" },
-  { title: "Positional vectors", summary: "Adding position to token embeddings" },
+  { id: "embedding-matrix", title: "The embedding matrix", summary: "V × d, initialisation, size, row access" },
+  { id: "embedding-lookup", title: "Embedding lookup", summary: "Text → IDs → rows; one-hot equivalence" },
+  { id: "similarity", title: "Similarity and nearest neighbours", summary: "Cosine similarity, normalising, ranking" },
+  { id: "training", title: "Training embeddings", summary: "Loss, gradient, update of one row" },
+  { id: "positions", title: "Positional information", summary: "X = E + P, element by element" },
+  { id: "pipeline", title: "The complete pipeline", summary: "Text to Transformer input, every stage" },
 ];
 
 // ── Lesson 1: vectors ────────────────────────────────────────────────────────
