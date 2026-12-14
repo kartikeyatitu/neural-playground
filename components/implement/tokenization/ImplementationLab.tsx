@@ -1,6 +1,6 @@
 import { Callout } from "@/components/learn/lesson/Callout";
 import { LESSONS } from "@/content/implement/tokenization/lessons";
-import { CourseNavigator } from "./CourseNavigator";
+import { CourseNavigator } from "@/components/implement/shared/CourseNavigator";
 import { LessonArticle } from "./LessonArticle";
 
 /**

@@ -5,14 +5,9 @@
  * Inline `code` in text renders as code.
  */
 import type { LessonId } from "../../../lib/tokenizer-course/runtime";
+import type { QuizQuestion } from "../types";
 
-export interface QuizQuestion {
-  question: string;
-  options: readonly string[];
-  /** Index of the correct option. */
-  answer: number;
-  explanation: string;
-}
+export type { QuizQuestion };
 
 export interface ImplementLesson {
   id: LessonId;

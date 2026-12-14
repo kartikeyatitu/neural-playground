@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useCourseProgress } from "./CourseProgress";
 
 export interface CourseLesson {
   id: string;
@@ -29,6 +30,8 @@ export function CourseNavigator({ lessons }: { lessons: readonly CourseLesson[] 
   const current = lessons[index];
   const previous = lessons[index - 1];
   const next = lessons[index + 1];
+  const progress = useCourseProgress();
+  const done = (id: string) => progress?.isComplete(id) ?? false;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);
 
@@ -59,6 +62,7 @@ export function CourseNavigator({ lessons }: { lessons: readonly CourseLesson[] 
             {lessons.map((lesson) => (
               <option key={lesson.id} value={lesson.id}>
                 {pad(lesson.number)} · {lesson.title}
+                {done(lesson.id) ? " ✓" : ""}
               </option>
             ))}
           </select>
@@ -77,7 +81,14 @@ export function CourseNavigator({ lessons }: { lessons: readonly CourseLesson[] 
                 >
                   <span className={`font-mono text-xs leading-5 ${selected ? "text-blue-300" : ""}`}>{pad(lesson.number)}</span>
                   <span className="flex flex-col">
-                    <span className="text-sm leading-5 font-medium">{lesson.title}</span>
+                    <span className="text-sm leading-5 font-medium">
+                      {lesson.title}
+                      {done(lesson.id) && (
+                        <span className="ml-1.5 text-emerald-300">
+                          ✓<span className="sr-only"> (completed)</span>
+                        </span>
+                      )}
+                    </span>
                     <span className="text-xs leading-5 text-muted">{lesson.summary}</span>
                   </span>
                 </a>
