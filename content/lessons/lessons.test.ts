@@ -189,3 +189,24 @@ describe("reading time", () => {
     expect(countLessonWords(lesson)).toBe(8);
   });
 });
+
+describe("related links", () => {
+  it("point at real Embeddings experience pages and anchors", async () => {
+    const { getLesson } = await import("./index");
+    const lesson = getLesson("embeddings");
+    const links = (lesson?.sections ?? []).flatMap((section) => section.blocks).flatMap((block) => (block.type === "related" ? block.items : []));
+    expect(links.length).toBeGreaterThanOrEqual(10);
+    const experimentTabs = ["lookup", "matrix-size", "similarity", "vectors-3d", "vectors-4d", "tesseract"];
+    const implementLessons = ["vectors", "embedding-matrix", "embedding-lookup", "similarity", "training", "positions", "pipeline"];
+    for (const link of links) {
+      const [path, anchor = ""] = link.href.split("#");
+      if (link.kind === "experiment") {
+        expect(path).toBe("/learn/embeddings/experiment");
+        expect(experimentTabs, link.href).toContain(anchor);
+      } else {
+        expect(path).toBe("/learn/embeddings/implement");
+        expect(implementLessons, link.href).toContain(anchor);
+      }
+    }
+  });
+});

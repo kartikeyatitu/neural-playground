@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { LessonBlock as LessonBlockData } from "@/content/lessons/types";
 import { Callout } from "./Callout";
 import { DataTable } from "./DataTable";
@@ -110,6 +111,26 @@ export function LessonBlock({ block, id }: LessonBlockProps) {
           {...(block.lookup ? { lookup: block.lookup } : {})}
           {...(block.note ? { note: block.note } : {})}
         />
+      );
+
+    case "related":
+      return (
+        <nav aria-label="Try it yourself" className="flex flex-col gap-2 rounded-2xl border border-line px-4 py-3">
+          <p className="text-sm font-medium text-fg">Try it yourself</p>
+          <ul className="flex flex-wrap gap-2">
+            {block.items.map((item) => (
+              <li key={item.href}>
+                <Link
+                  href={item.href}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1 text-sm text-blue-300 hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  <span className="text-xs text-muted">{item.kind === "experiment" ? "Experiment" : "Implement"}</span>
+                  {item.label} →
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
       );
 
     case "vectors":

@@ -62,6 +62,8 @@ function blockText(block: LessonBlock): string[] {
     case "matrix":
       // Numbers are glanced at, not read: only captions, labels and notes count.
       return [block.caption, block.note ?? "", ...block.rowLabels, ...block.columnLabels];
+    case "related":
+      return block.items.map((item) => item.label);
     case "vectors":
       return [block.caption, block.note ?? "", ...block.points.map((point) => point.label)];
   }

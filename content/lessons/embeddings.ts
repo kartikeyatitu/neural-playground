@@ -233,6 +233,13 @@ export const embeddingsLesson: Lesson = {
           title: "Misconception: “dimension 2 is the animal dimension”",
           text: "Individual dimensions of a learned embedding rarely line up with human concepts. Any rotation of the whole space would work equally well for the model, so the axes themselves have no privileged meaning. Interpretable directions, where they exist, usually cut across many dimensions.",
         },
+        {
+          type: "related",
+          items: [
+            { label: "3D vectors", href: "/learn/embeddings/experiment#vectors-3d", kind: "experiment" },
+            { label: "Understanding and creating vectors", href: "/learn/embeddings/implement#vectors", kind: "implement" },
+          ],
+        },
       ],
     },
 
@@ -292,6 +299,13 @@ export const embeddingsLesson: Lesson = {
           title: "Misconception: “the embedding table is a small part of the model”",
           text: `For small and mid-sized models it can be a large share of all parameters: ${count(largeParameters)} numbers in the realistic example above, before a single attention layer.`,
         },
+        {
+          type: "related",
+          items: [
+            { label: "Matrix size", href: "/learn/embeddings/experiment#matrix-size", kind: "experiment" },
+            { label: "The embedding matrix", href: "/learn/embeddings/implement#embedding-matrix", kind: "implement" },
+          ],
+        },
       ],
     },
 
@@ -344,6 +358,13 @@ export const embeddingsLesson: Lesson = {
           tone: "caution",
           title: "Misconception: “the lookup computes something about the token”",
           text: "Lookup performs no calculation: the same ID always returns the same stored row, wherever it appears. All context-dependent processing happens in the layers after it.",
+        },
+        {
+          type: "related",
+          items: [
+            { label: "Embedding lookup", href: "/learn/embeddings/experiment#lookup", kind: "experiment" },
+            { label: "Embedding lookup", href: "/learn/embeddings/implement#embedding-lookup", kind: "implement" },
+          ],
         },
       ],
     },
@@ -450,6 +471,12 @@ export const embeddingsLesson: Lesson = {
           title: "Misconception: “embeddings are trained to put similar words together”",
           text: "No loss term asks for that. Training only rewards vectors that help predict the next token; similar tokens end up close because they are useful in similar ways.",
         },
+        {
+          type: "related",
+          items: [
+            { label: "Training embeddings", href: "/learn/embeddings/implement#training", kind: "implement" },
+          ],
+        },
       ],
     },
 
@@ -503,6 +530,14 @@ export const embeddingsLesson: Lesson = {
           tone: "caution",
           title: "Misconception: “a 2D plot shows the real embedding space”",
           text: "Real embeddings have hundreds of dimensions. 2D plots of them are made with projections such as PCA or t-SNE, which keep some relationships and distort others. Distances on such a plot are not the distances in the model.",
+        },
+        {
+          type: "related",
+          items: [
+            { label: "3D vectors", href: "/learn/embeddings/experiment#vectors-3d", kind: "experiment" },
+            { label: "4D vectors", href: "/learn/embeddings/experiment#vectors-4d", kind: "experiment" },
+            { label: "Tesseract", href: "/learn/embeddings/experiment#tesseract", kind: "experiment" },
+          ],
         },
       ],
     },
@@ -560,7 +595,7 @@ export const embeddingsLesson: Lesson = {
         },
         {
           type: "paragraph",
-          text: `Back in 4 dimensions: cat · dog = ${num(dot(row("cat"), row("dog")))} and cos(cat, dog) = ${num(cosine(row("cat"), row("dog")), 3)}, while cos(cat, sat) = ${num(cosine(row("cat"), row("sat")), 3)}. Inside a Transformer, attention scores are raw dot products, so vector length matters there; cosine similarity is the usual choice when comparing embeddings from outside the model.`,
+          text: `Back in 4 dimensions: cat · dog = ${num(dot(row("cat"), row("dog")))} and cos(cat, dog) = ${num(cosine(row("cat"), row("dog")), 3)}, while cos(cat, sat) = ${num(cosine(row("cat"), row("sat")), 3)}. Inside a Transformer, attention scores are scaled dot products (q · k / √d), not cosines, so vector length still matters there; cosine similarity is the usual choice when comparing embeddings from outside the model.`,
         },
         {
           type: "callout",
@@ -573,6 +608,13 @@ export const embeddingsLesson: Lesson = {
           tone: "caution",
           title: "Misconception: “high cosine similarity means the same meaning”",
           text: "Cosine similarity measures how alike two vectors' directions are, nothing more. Words that appear in similar contexts, including opposites such as “hot” and “cold”, often have high similarity. It is evidence of related usage, not proof of equivalent meaning.",
+        },
+        {
+          type: "related",
+          items: [
+            { label: "Similarity (2D)", href: "/learn/embeddings/experiment#similarity", kind: "experiment" },
+            { label: "Similarity and nearest neighbours", href: "/learn/embeddings/implement#similarity", kind: "implement" },
+          ],
         },
       ],
     },
@@ -654,6 +696,13 @@ export const embeddingsLesson: Lesson = {
           tone: "caution",
           title: "Misconception: “the embedding already encodes word order”",
           text: "A token's embedding row is the same at every position. Order information comes only from the separate positional mechanism.",
+        },
+        {
+          type: "related",
+          items: [
+            { label: "Positional information", href: "/learn/embeddings/implement#positions", kind: "implement" },
+            { label: "The complete pipeline", href: "/learn/embeddings/implement#pipeline", kind: "implement" },
+          ],
         },
       ],
     },
