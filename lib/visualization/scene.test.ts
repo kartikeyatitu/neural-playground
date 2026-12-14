@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CAMERA, type CameraState } from "./camera";
-import { buildScene, type SceneInput, type SceneItem } from "./scene";
+import { buildScene, projectWorldPoints, type SceneInput, type SceneItem } from "./scene";
 
 const FRONT: CameraState = { yaw: 0, pitch: 0, zoom: 1 };
 const camera3 = (objects: SceneInput["objects"], extra: Partial<SceneInput> = {}): SceneInput => ({
@@ -160,5 +160,15 @@ describe("buildScene in 4D", () => {
 
   it("reports 3D coordinates given to a 4D scene", () => {
     expect(buildScene(four([{ kind: "point", id: "p", at: [1, 2, 3], tone: "accent" }])).issues).toEqual([{ id: "p", reason: "dimension-mismatch" }]);
+  });
+});
+
+describe("projectWorldPoints", () => {
+  it("uses the same pipeline as buildScene, with null for points it cannot place", () => {
+    const points = projectWorldPoints(
+      { dimension: 4, view: { kind: "plane", plane: "xy" }, projection4: { kind: "perspective", viewerDistance: 12, minDenominator: 0.5 } },
+      [[1, 1, 1, 6], [1, 1, 1, 12]],
+    );
+    expect(points).toEqual([{ x: 2, y: 2, depth: 2 }, null]);
   });
 });

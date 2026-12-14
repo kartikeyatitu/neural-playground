@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { apply, compose, degreesToRadians, identity, multiply, radiansToDegrees, rotate, rotationMatrix } from "./transforms";
+import { apply, axisRotation, compose, degreesToRadians, identity, multiply, radiansToDegrees, rotate, rotationMatrix, transpose } from "./transforms";
 import { PLANES_3D, PLANES_4D } from "./types";
 
 /** Tolerance for values that should be mathematically exact. */
@@ -142,5 +142,30 @@ describe("compose", () => {
   it("converts degrees and radians", () => {
     expect(degreesToRadians(180)).toBeCloseTo(Math.PI, 15);
     expect(radiansToDegrees(HALF_PI)).toBeCloseTo(90, 12);
+  });
+});
+
+describe("transpose and axis rotations", () => {
+  it("transposes, and a rotation's transpose undoes it", () => {
+    expect(transpose([[1, 2, 3], [4, 5, 6]])).toEqual([[1, 4], [2, 5], [3, 6]]);
+    const r = rotationMatrix(4, "yw", 0.8);
+    multiply(r, transpose(r)).forEach((row, i) => expectVector(row, identity(4)[i]!));
+    expect(() => transpose([[1, 2], [3]])).toThrow(RangeError);
+  });
+
+  it("follows the right-hand rule about each axis (90°)", () => {
+    // About x: y → z, z → −y.
+    expectVector(apply(axisRotation("x", HALF_PI), [0, 1, 0]), [0, 0, 1]);
+    expectVector(apply(axisRotation("x", HALF_PI), [0, 0, 1]), [0, -1, 0]);
+    // About y: z → x, x → −z.
+    expectVector(apply(axisRotation("y", HALF_PI), [0, 0, 1]), [1, 0, 0]);
+    expectVector(apply(axisRotation("y", HALF_PI), [1, 0, 0]), [0, 0, -1]);
+    // About z: x → y.
+    expectVector(apply(axisRotation("z", HALF_PI), [1, 0, 0]), [0, 1, 0]);
+  });
+
+  it("leaves the axis itself unchanged and keeps lengths", () => {
+    expectVector(apply(axisRotation("y", 1.1), [0, 3, 0]), [0, 3, 0]);
+    expect(length(apply(axisRotation("x", 2.3), [1, -2, 3]))).toBeCloseTo(Math.sqrt(14), 12);
   });
 });

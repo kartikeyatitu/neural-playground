@@ -9,6 +9,7 @@ import {
   formatVector,
   lookupRows,
   norm,
+  normalize,
   oneHot,
   scale,
   softmax,
@@ -69,5 +70,13 @@ describe("vector math", () => {
     expect(formatNumber(-0.001)).toBe("0.00");
     expect(formatNumber(0.97866, 3)).toBe("0.979");
     expect(formatVector([0.5, -0.2])).toBe("[0.50, −0.20]");
+  });
+});
+
+describe("normalize", () => {
+  it("returns the unit vector in the same direction", () => {
+    expect(normalize([3, 4])).toEqual([0.6, 0.8]);
+    expect(norm(normalize([1, -2, 2]))).toBeCloseTo(1, 12);
+    expect(() => normalize([0, 0])).toThrow(RangeError);
   });
 });
