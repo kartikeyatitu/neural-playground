@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { formatNumber } from "@/lib/embeddings/vector-math";
+import { showsDraft } from "./number-draft";
 
 interface NumberFieldProps {
   label: string;
@@ -23,7 +24,7 @@ export function NumberField({ label, value, onInput }: NumberFieldProps) {
       autoComplete="off"
       spellCheck={false}
       aria-label={label}
-      value={draft ?? formatNumber(value)}
+      value={showsDraft(draft, value) ? draft : formatNumber(value)}
       onFocus={() => setDraft(formatNumber(value))}
       onChange={(event) => {
         setDraft(event.target.value);

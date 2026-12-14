@@ -11,11 +11,18 @@ import {
   tableReducer,
 } from "./lab-state";
 import { LookupExplorer } from "./LookupExplorer";
+import { SimilarityExplorer } from "./SimilarityExplorer";
+import { INITIAL_SIMILARITY_STATE, similarityReducer } from "./similarity-state";
 
-/** The explorers built so far. Later milestones add similarity, training and positions. */
+/** The explorers built so far. A later milestone adds training and positions. */
 const EXPLORERS = [
   { id: "lookup", label: "Embedding lookup", summary: "How a token ID selects a row of the embedding matrix." },
   { id: "matrix-size", label: "Matrix size", summary: "How vocabulary size and embedding dimension set the cost." },
+  {
+    id: "similarity",
+    label: "Similarity",
+    summary: "How the dot product, vector length and angle combine into cosine similarity.",
+  },
 ] as const;
 
 // The selected explorer lives in the URL hash (#matrix-size), so it can be linked and the back
@@ -38,6 +45,7 @@ export function EmbeddingsLab() {
   const [table, tableDispatch] = useReducer(tableReducer, INITIAL_TABLE_STATE);
   const [lookup, lookupDispatch] = useReducer(lookupReducer, INITIAL_LOOKUP_STATE);
   const [dimension, dimensionDispatch] = useReducer(dimensionReducer, INITIAL_DIMENSION_STATE);
+  const [similarity, similarityDispatch] = useReducer(similarityReducer, INITIAL_SIMILARITY_STATE);
 
   return (
     <div className="flex flex-col gap-6">
@@ -69,10 +77,14 @@ export function EmbeddingsLab() {
           </h3>
           <p className="text-sm text-muted">{current.summary}</p>
         </div>
-        {current.id === "lookup" ? (
+        {current.id === "lookup" && (
           <LookupExplorer table={table} tableDispatch={tableDispatch} lookup={lookup} lookupDispatch={lookupDispatch} />
-        ) : (
+        )}
+        {current.id === "matrix-size" && (
           <DimensionExplorer state={dimension} dispatch={dimensionDispatch} baseTable={table.values} />
+        )}
+        {current.id === "similarity" && (
+          <SimilarityExplorer state={similarity} dispatch={similarityDispatch} table={table.values} />
         )}
       </section>
     </div>

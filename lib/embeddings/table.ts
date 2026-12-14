@@ -44,12 +44,13 @@ export function clampInteger(value: number, min: number, max: number): number {
 /**
  * Parses a typed cell value. Accepts a typographic minus (−) as well as "-".
  * Returns null for anything that is not a finite number, so a half-typed "-" is ignored.
+ * Values are clamped to ±limit (default CELL_LIMIT).
  */
-export function parseCellValue(raw: string): number | null {
+export function parseCellValue(raw: string, limit: number = CELL_LIMIT): number | null {
   const text = raw.trim().replace("−", "-");
   if (!/^-?(\d+\.?\d*|\.\d+)$/.test(text)) return null;
   const value = Number(text);
-  return Number.isFinite(value) ? Math.min(CELL_LIMIT, Math.max(-CELL_LIMIT, value)) : null;
+  return Number.isFinite(value) ? Math.min(limit, Math.max(-limit, value)) : null;
 }
 
 /** A copy of `table` with one cell changed. Throws for a cell outside the table. */

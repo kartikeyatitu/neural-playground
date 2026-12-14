@@ -66,6 +66,13 @@ describe("parseCellValue", () => {
     expect(parseCellValue("1000")).toBe(CELL_LIMIT);
     expect(parseCellValue("-1000")).toBe(-CELL_LIMIT);
   });
+
+  it("accepts a custom limit, leaving the default unchanged", () => {
+    expect(parseCellValue("7", 5)).toBe(5);
+    expect(parseCellValue("-7", 5)).toBe(-5);
+    expect(parseCellValue("4.5", 5)).toBe(4.5);
+    expect(parseCellValue("7")).toBe(7);
+  });
 });
 
 describe("setCell", () => {
