@@ -41,7 +41,7 @@ export function VectorsLesson({ number, total }: { number: number; total: number
     <article className="flex min-w-0 flex-col gap-8">
       <header className="flex flex-col gap-3">
         <p className="font-mono text-xs tracking-wide text-blue-300 uppercase">
-          Lesson {String(number).padStart(2, "0")} of {String(total).padStart(2, "0")} built so far
+          Lesson {String(number).padStart(2, "0")} of {String(total).padStart(2, "0")}
         </p>
         <div className="rounded-xl border-l-2 border-accent bg-surface/60 px-4 py-3">
           <p className="text-sm font-medium text-fg">Learning objectives</p>
@@ -113,7 +113,7 @@ export function VectorsLesson({ number, total }: { number: number; total: number
       </Part>
 
       <Part title="Tests: inputs and expected outputs" kicker="test cases">
-        <ReferenceTests />
+        <ReferenceTests lessonId="vectors" />
       </Part>
 
       <Part title="Exercise: build dotProduct">

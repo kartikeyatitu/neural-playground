@@ -95,5 +95,25 @@ export function rotate(v: WorldVector, plane: Plane4, angle: number): number[] {
   return apply(rotationMatrix(v.length, plane, angle), v);
 }
 
+/** Rows become columns. For a rotation matrix the transpose is its inverse. */
+export function transpose(m: TransformMatrix): number[][] {
+  const columns = m[0]?.length ?? 0;
+  if (m.some((row) => row.length !== columns)) throw new RangeError("Every row must have the same length");
+  return Array.from({ length: columns }, (_, c) => m.map((row) => row[c] ?? 0));
+}
+
+export type Axis3 = "x" | "y" | "z";
+
+/**
+ * 3D rotation about an axis by the right-hand rule (thumb along the axis, fingers curl the
+ * positive way): about x turns y towards z, about y turns z towards x, about z turns x towards y.
+ * Expressed with the plane convention above: x → yz(+α), y → xz(−α), z → xy(+α).
+ */
+export function axisRotation(axis: Axis3, angle: number): number[][] {
+  if (axis === "x") return rotationMatrix(3, "yz", angle);
+  if (axis === "y") return rotationMatrix(3, "xz", -angle);
+  return rotationMatrix(3, "xy", angle);
+}
+
 export const degreesToRadians = (degrees: number) => (degrees * Math.PI) / 180;
 export const radiansToDegrees = (radians: number) => (radians * 180) / Math.PI;

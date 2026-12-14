@@ -6,6 +6,10 @@ import { CosineScale } from "./CosineScale";
 
 type ValidAnalysis = Extract<VectorAnalysis, { ok: true }>;
 
+/** Names of the two vectors being compared; the 2D explorer always uses A and B. */
+type Names = readonly [string, string];
+const AB: Names = ["A", "B"];
+
 /** A worked line of maths in the lab's monospace style. */
 function MathLines({ children, label }: { children: ReactNode; label: string }) {
   return (
@@ -27,16 +31,17 @@ function StepHeading({ number, children }: { number: number; children: ReactNode
 const SUBSCRIPTS = ["₁", "₂", "₃", "₄", "₅", "₆", "₇", "₈", "₉"];
 
 /** A · B = a₁b₁ + a₂b₂ + … with every product written out. */
-export function DotProductSteps({ analysis }: { analysis: ValidAnalysis }) {
+export function DotProductSteps({ analysis, names = AB }: { analysis: ValidAnalysis; names?: Names }) {
   const { terms, sum } = analysis.dot;
-  const generic = terms.map((_, i) => `a${SUBSCRIPTS[i] ?? i + 1}b${SUBSCRIPTS[i] ?? i + 1}`).join(" + ");
+  const [first, second] = [names[0].toLowerCase(), names[1].toLowerCase()];
+  const generic = terms.map((_, i) => `${first}${SUBSCRIPTS[i] ?? i + 1}${second}${SUBSCRIPTS[i] ?? i + 1}`).join(" + ");
   return (
     <section aria-labelledby="dot-step-heading" className="flex flex-col gap-2">
       <StepHeading number={1}>
         <span id="dot-step-heading">Dot product: multiply matching coordinates, then add</span>
       </StepHeading>
       <MathLines label="Dot product calculation">
-        A · B = {generic}
+        {names[0]} · {names[1]} = {generic}
         <br />
         {"      "}= {terms.map((t) => `${formatTerm(t.a)} × ${formatTerm(t.b)}`).join(" + ")}
         <br />
@@ -61,17 +66,17 @@ function MagnitudeLine({ name, magnitude }: { name: string; magnitude: Magnitude
 }
 
 /** ‖v‖ = √(sum of squares), for both vectors. */
-export function MagnitudeSteps({ analysis }: { analysis: ValidAnalysis }) {
+export function MagnitudeSteps({ analysis, names = AB }: { analysis: ValidAnalysis; names?: Names }) {
   return (
     <section aria-labelledby="magnitude-step-heading" className="flex flex-col gap-2">
       <StepHeading number={2}>
         <span id="magnitude-step-heading">Magnitudes: square, add, take the square root</span>
       </StepHeading>
-      <MathLines label="Magnitude of A">
-        <MagnitudeLine name="A" magnitude={analysis.magnitudeA} />
+      <MathLines label={`Magnitude of ${names[0]}`}>
+        <MagnitudeLine name={names[0]} magnitude={analysis.magnitudeA} />
       </MathLines>
-      <MathLines label="Magnitude of B">
-        <MagnitudeLine name="B" magnitude={analysis.magnitudeB} />
+      <MathLines label={`Magnitude of ${names[1]}`}>
+        <MagnitudeLine name={names[1]} magnitude={analysis.magnitudeB} />
       </MathLines>
       <p className="text-xs leading-5 text-muted">
         In 2D this is Pythagoras: the vector is the hypotenuse of a right triangle whose sides are its coordinates. The
@@ -90,7 +95,7 @@ const RELATION_TEXT: Record<Relation, string> = {
 };
 
 /** cos θ = (A · B) / (‖A‖ ‖B‖) and θ = arccos(cos θ), or why it is undefined. */
-export function CosineSteps({ analysis }: { analysis: ValidAnalysis }) {
+export function CosineSteps({ analysis, names = AB }: { analysis: ValidAnalysis; names?: Names }) {
   const { cosine, magnitudeA, magnitudeB, dot } = analysis;
   const product = magnitudeA.value * magnitudeB.value;
 
@@ -102,7 +107,7 @@ export function CosineSteps({ analysis }: { analysis: ValidAnalysis }) {
       {cosine.defined ? (
         <>
           <MathLines label="Cosine similarity calculation">
-            cos θ = (A · B) / (‖A‖ × ‖B‖)
+            cos θ = ({names[0]} · {names[1]}) / (‖{names[0]}‖ × ‖{names[1]}‖)
             <br />
             {"      "}= {formatTerm(dot.sum)} / ({formatCompact(magnitudeA.value)} × {formatCompact(magnitudeB.value)})
             <br />
@@ -123,9 +128,12 @@ export function CosineSteps({ analysis }: { analysis: ValidAnalysis }) {
         <div role="status" className="flex flex-col gap-2 rounded-lg border border-dashed border-amber-300/70 px-3 py-2">
           <p className="text-sm font-medium text-amber-200">cos θ is undefined</p>
           <p className="text-sm leading-6 text-muted">
-            {cosine.zeroVectors.length === 2 ? "A and B both have" : `${cosine.zeroVectors[0]?.toUpperCase()} has`} length
+            {cosine.zeroVectors.length === 2
+              ? `${names[0]} and ${names[1]} both have`
+              : `${cosine.zeroVectors[0] === "a" ? names[0] : names[1]} has`}{" "}
+            length
             0. A zero vector points nowhere, so there is no angle to measure, and the formula would divide by
-            ‖A‖ × ‖B‖ = 0. The dot product is still defined: it is 0.
+            ‖{names[0]}‖ × ‖{names[1]}‖ = 0. The dot product is still defined: it is 0.
           </p>
         </div>
       )}

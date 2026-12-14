@@ -81,6 +81,22 @@ export const MIN_SCREEN_ARROW = 1e-6;
 
 const mean = (values: readonly number[]) => values.reduce((sum, v) => sum + v, 0) / values.length;
 
+/**
+ * Projects world points through exactly the pipeline buildScene uses (4D rotation and
+ * projection, then the view), returning null for points that cannot be projected. Used to
+ * measure what the picture shows, e.g. the on-screen angle; never for true similarity.
+ */
+export function projectWorldPoints(input: Omit<SceneInput, "objects" | "hidden">, points: readonly WorldVector[]): (ScreenPoint | null)[] {
+  const scene = buildScene({
+    ...input,
+    objects: points.map((at, index) => ({ kind: "point" as const, id: `p${index}`, at, tone: "muted" as const })),
+  });
+  return points.map((_, index) => {
+    const item = scene.items.find((candidate) => candidate.id === `p${index}`);
+    return item?.kind === "point" ? item.at : null;
+  });
+}
+
 export function buildScene(input: SceneInput): Scene {
   const issues: SceneIssue[] = [];
   const items: SceneItem[] = [];

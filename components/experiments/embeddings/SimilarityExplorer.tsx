@@ -2,7 +2,7 @@ import { useMemo, type Dispatch } from "react";
 import { Badge, Panel } from "@/components/experiments/tokenization/Panel";
 import { EmptyState, Insight } from "@/components/experiments/tokenization/lab-ui";
 import { DEFAULT_FRAME, angleArc } from "@/lib/embeddings/plot-geometry";
-import { analyseVectors, formatCompact, projectOnto } from "@/lib/embeddings/similarity";
+import { analyseVectors, formatCompact, projectOnto, scalarProjection } from "@/lib/embeddings/similarity";
 import { formatNumber, type Matrix } from "@/lib/embeddings/vector-math";
 import { BeyondTwoD } from "./similarity/BeyondTwoD";
 import { CosineSteps, DotProductSteps, MagnitudeSteps, SimilarityInsights } from "./similarity/CalculationSteps";
@@ -29,6 +29,7 @@ export function SimilarityExplorer({ state, dispatch, table }: SimilarityExplore
   const defined = analysis.ok && analysis.cosine.defined ? analysis.cosine : null;
   const arc = defined ? angleArc(DEFAULT_FRAME, point(state.a), point(state.b), 40) : null;
   const foot = state.showProjection ? projectOnto(state.a, state.b) : null;
+  const shadow = state.showProjection ? scalarProjection(state.a, state.b) : null;
 
   const description = [
     `Vector A from the origin to ${coords(state.a)}, vector B to ${coords(state.b)}.`,
@@ -85,6 +86,20 @@ export function SimilarityExplorer({ state, dispatch, table }: SimilarityExplore
                 <dd className="text-fg">{defined ? `${formatNumber(defined.degrees, 1)}°` : "—"}</dd>
               </div>
             </dl>
+            {state.showProjection && (
+              <p className="rounded-lg bg-canvas px-3 py-2 font-mono text-[13px] leading-6 break-words text-fg">
+                {shadow === null || !foot ? (
+                  <span className="font-sans text-amber-200">No projection: B has length 0, so it has no direction to project onto.</span>
+                ) : (
+                  <>
+                    (A · B) / ‖B‖ = {analysis.ok ? formatCompact(analysis.dot.sum) : "?"} / {analysis.ok ? formatCompact(analysis.magnitudeB.value) : "?"} ≈{" "}
+                    <span className="font-semibold text-blue-300">{formatCompact(shadow)}</span>
+                    <br />
+                    projection point = {coords([foot[0] ?? 0, foot[1] ?? 0])}
+                  </>
+                )}
+              </p>
+            )}
             {foot && (
               <p className="text-xs leading-5 text-muted">
                 The shaded segment is A’s shadow on B’s line. Its signed length is (A · B) / ‖B‖, so A · B = ‖B‖ × (that

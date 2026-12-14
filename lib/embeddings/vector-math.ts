@@ -23,6 +23,13 @@ export function norm(v: Vector): number {
   return Math.sqrt(dot(v, v));
 }
 
+/** v / ‖v‖: the unit vector in v's direction. Throws for a zero vector, which has no direction. */
+export function normalize(v: Vector): number[] {
+  const length = norm(v);
+  if (length === 0) throw new RangeError("A zero vector has no direction to normalise");
+  return v.map((value) => value / length);
+}
+
 /** cos θ = a · b / (‖a‖ ‖b‖). Throws for a zero vector, whose angle is undefined. */
 export function cosine(a: Vector, b: Vector): number {
   const lengths = norm(a) * norm(b);

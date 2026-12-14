@@ -113,6 +113,11 @@ export type LessonBlock =
       arrows?: readonly { from: string; to: string; dashed?: boolean }[];
       angle?: readonly [string, string];
       note?: string;
+    }
+  | {
+      /** Links to the matching hands-on pages (Experiment explorers, Implement lessons). */
+      type: "related";
+      items: readonly { label: string; href: string; kind: "experiment" | "implement" }[];
     };
 
 export interface LessonSection {

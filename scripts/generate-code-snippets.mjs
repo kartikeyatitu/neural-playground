@@ -28,10 +28,22 @@ const COURSES = [
   },
   {
     output: "content/implement/embeddings/code-snippets.generated.ts",
-    regions: ["lib/embeddings-course/vectors.ts"],
+    regions: [
+      "lib/embeddings-course/vectors.ts",
+      "lib/embeddings-course/matrix.ts",
+      "lib/embeddings-course/lookup.ts",
+      "lib/embeddings-course/similarity.ts",
+      "lib/embeddings-course/train.ts",
+      "lib/embeddings-course/pipeline.ts",
+      "lib/embeddings-course/candidates.ts",
+    ],
     functions: [
       { file: "lib/embeddings/similarity.ts", names: ["validatePair"] },
-      { file: "lib/embeddings/vector-math.ts", names: ["assertSameLength", "dot", "norm"] },
+      { file: "lib/embeddings/vector-math.ts", names: ["assertSameLength", "dot", "norm", "normalize", "oneHot", "vectorTimesMatrix"] },
+      { file: "lib/embeddings/lookup.ts", names: ["tokenizeToy"] },
+      { file: "lib/embeddings/neighbours.ts", names: ["nearestNeighbours"] },
+      { file: "lib/embeddings/training.ts", names: ["evaluate", "embeddingGradient", "trainingStep"] },
+      { file: "lib/embeddings/positional.ts", names: ["addPositions"] },
     ],
   },
 ];

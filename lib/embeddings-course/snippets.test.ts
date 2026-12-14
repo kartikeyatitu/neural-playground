@@ -25,8 +25,17 @@ describe("code shown on the Embeddings Implement page", () => {
   });
 
   it("includes every region of the course source", () => {
-    for (const name of Object.keys(extractRegions(readFileSync("lib/embeddings-course/vectors.ts", "utf8")))) {
-      expect(Object.hasOwn(CODE_SNIPPETS, name), name).toBe(true);
+    for (const file of ["vectors", "matrix", "lookup", "similarity", "train", "pipeline", "candidates"]) {
+      for (const name of Object.keys(extractRegions(readFileSync(`lib/embeddings-course/${file}.ts`, "utf8")))) {
+        expect(Object.hasOwn(CODE_SNIPPETS, name), `${file}: ${name}`).toBe(true);
+      }
+    }
+  });
+
+  it("has a snippet for every exercise candidate", async () => {
+    const { EXERCISES } = await import("./registry");
+    for (const exercise of Object.values(EXERCISES)) {
+      for (const candidate of exercise.candidates) expect(Object.hasOwn(CODE_SNIPPETS, candidate.snippet), candidate.snippet).toBe(true);
     }
   });
 
@@ -62,5 +71,33 @@ describe("lesson content", () => {
   it("lists the course lessons in navigator order, with unique IDs", async () => {
     const { COURSE_LESSONS, EMBEDDINGS_LESSON_IDS } = await import("../../content/implement/embeddings/lessons");
     expect(COURSE_LESSONS.map((lesson) => lesson.id)).toEqual([...EMBEDDINGS_LESSON_IDS]);
+  });
+});
+
+describe("lessons 2–7 content", () => {
+  it("covers every exercise lesson once, in course order, with existing snippets", async () => {
+    const { COURSE_LESSON_CONTENT } = await import("../../content/implement/embeddings/course-lessons");
+    const { COURSE_LESSONS } = await import("../../content/implement/embeddings/lessons");
+    expect(COURSE_LESSON_CONTENT.map((l) => l.id)).toEqual(COURSE_LESSONS.map((l) => l.id).slice(2));
+    for (const lesson of COURSE_LESSON_CONTENT) {
+      for (const { snippet } of [...lesson.code, ...lesson.sharedCode]) expect(Object.hasOwn(CODE_SNIPPETS, snippet), `${lesson.id}: ${snippet}`).toBe(true);
+      expect(lesson.objectives.length).toBeGreaterThan(0);
+      expect(lesson.worked.length).toBeGreaterThan(0);
+      expect(lesson.related.length).toBeGreaterThan(0);
+      for (const q of lesson.quiz) expect(q.options[q.answer], q.question).toBeDefined();
+    }
+  });
+
+  it("computes its worked examples (values checked by hand)", async () => {
+    const { COURSE_LESSON_CONTENT } = await import("../../content/implement/embeddings/course-lessons");
+    const result = (id: string, label: string) => COURSE_LESSON_CONTENT.find((l) => l.id === id)?.worked.find((w) => w.label === label)?.result;
+    expect(result("embedding-matrix", "Example table")).toBe("28 parameters");
+    expect(result("embedding-matrix", "Its memory, FP32")).toBe("153.6 MB");
+    expect(result("embedding-lookup", "tokenIds")).toBe("[1, 2, 6, 1, 3]");
+    expect(result("similarity", "cos(cat, dog)")).toBe("0.979");
+    expect(result("training", "p(sat) before")).toBe("0.668");
+    expect(result("training", "loss after")).toBe("0.305");
+    expect(result("positions", "x₀ = the + P[0]")).toBe("[0.15, −0.30, 0.30, 0.00]");
+    expect(result("pipeline", "cos(the₀, the₃) after")).toBe("0.906");
   });
 });
