@@ -1,22 +1,15 @@
-import { ModuleHeader } from "@/components/learn/ModuleHeader";
-import { ModulePager } from "@/components/learn/ModulePager";
-import { ModuleExperienceTabs, type ExperienceTab } from "@/components/learn/ModuleExperienceTabs";
-import {
-  MODULE_EXPERIENCES,
-  getAdjacentModules,
-  getExperienceStatus,
-  moduleHref,
-} from "@/content/module-registry";
+import { ModuleShell } from "@/components/learn/module-route/ModuleShell";
+import { hasDedicatedRoute } from "@/components/learn/module-route/dedicated-routes";
 import { MODULE_IDS } from "@/content/modules";
 import { resolveModule } from "./resolve-module";
 
 /**
- * Prerender all eight modules at build time. Child pages (learn, experiment,
- * implement) receive these params too, so every module route is static.
- * Cache Components requires at least one entry; we always return eight.
+ * Prerender every module that doesn't have its own route folder (dedicated-routes.ts) at build
+ * time. Child pages (learn, experiment, implement) receive these params too, so every module
+ * route is static. Cache Components requires at least one entry; there are always some.
  */
 export function generateStaticParams(): { moduleId: string }[] {
-  return MODULE_IDS.map((moduleId) => ({ moduleId }));
+  return MODULE_IDS.filter((moduleId) => !hasDedicatedRoute(moduleId)).map((moduleId) => ({ moduleId }));
 }
 
 /**
@@ -27,23 +20,15 @@ export function generateStaticParams(): { moduleId: string }[] {
  */
 export const ensureStatic = "navigation";
 
+/**
+ * These routes read `params`, which Cache Components treats as URL data, so navigations into
+ * them may wait for the server. Wrapping the reads in <Suspense> would put a "Loading…" fallback
+ * into the prerendered HTML instead of the page, so the segment is allowed to block instead.
+ * Modules with real labs don't use these routes: their own folders read no params at all.
+ */
+export const instant = false;
+
 export default async function ModuleLayout({ children, params }: LayoutProps<"/learn/[moduleId]">) {
   const { moduleId } = await params;
-  const learningModule = resolveModule(moduleId);
-  const tabs: ExperienceTab[] = MODULE_EXPERIENCES.map((experience) => ({
-    href: moduleHref(learningModule.id, experience.id),
-    label: experience.label,
-    status: getExperienceStatus(learningModule.id, experience.id),
-  }));
-
-  return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-10 lg:px-10">
-      <div className="flex flex-col gap-6">
-        <ModuleHeader module={learningModule} total={MODULE_IDS.length} />
-        <ModuleExperienceTabs tabs={tabs} />
-      </div>
-      {children}
-      <ModulePager {...getAdjacentModules(learningModule.id)} />
-    </div>
-  );
+  return <ModuleShell learningModule={resolveModule(moduleId)}>{children}</ModuleShell>;
 }

@@ -1,5 +1,5 @@
 import type { PointerEventHandler, KeyboardEventHandler, Ref } from "react";
-import { DEFAULT_VIEWPORT, arrowheadPoints, depthOpacity, depthRange, toSvg, type Viewport } from "@/lib/visualization/render";
+import { DEFAULT_VIEWPORT, arrowheadPoints, depthOpacity, depthRange, svgScale, toSvg, type Viewport } from "@/lib/visualization/render";
 import type { Scene, SceneTone } from "@/lib/visualization/scene";
 
 /** Tone → classes. The only place scene styling meets the design system. */
@@ -80,7 +80,9 @@ export function SceneSvg({ scene, description, viewport = DEFAULT_VIEWPORT, inte
                 className={STROKE[item.tone]}
                 strokeWidth={WIDTH[item.tone]}
                 strokeDasharray={item.dashed ? "5 4" : undefined}
-                strokeLinecap="round"
+                strokeDashoffset={item.dashed && item.piece ? item.piece.offset * svgScale(viewport) : undefined}
+                // Pieces of a split segment meet end to end; round caps would overlap at each joint.
+                strokeLinecap={item.piece ? "butt" : "round"}
                 opacity={opacity}
               />
             );

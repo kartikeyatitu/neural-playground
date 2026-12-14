@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CAMERA, type CameraState } from "./camera";
-import { buildScene, projectWorldPoints, type SceneInput, type SceneItem } from "./scene";
+import { MAX_PIECES, buildScene, projectWorldPoints, type SceneInput, type SceneItem } from "./scene";
 
 const FRONT: CameraState = { yaw: 0, pitch: 0, zoom: 1 };
 const camera3 = (objects: SceneInput["objects"], extra: Partial<SceneInput> = {}): SceneInput => ({
@@ -45,9 +45,53 @@ describe("buildScene", () => {
     expect(ids(items)).toEqual(["far", "mid-1", "mid-2", "near", "far-label"]);
   });
 
-  it("uses a segment's mean depth (the documented approximation)", () => {
-    const { items } = buildScene(camera3([{ kind: "line", id: "l", from: [0, 0, -4], to: [0, 0, 2], tone: "axis" }]));
-    expect(items[0]?.depth).toBe(-1);
+  it("keeps a segment at about one depth whole, with its mean depth and own id", () => {
+    const { items } = buildScene(camera3([{ kind: "line", id: "l", from: [0, 0, -0.5], to: [2, 0, 0.25], tone: "axis" }]));
+    expect(ids(items)).toEqual(["l"]);
+    expect(items[0]?.depth).toBeCloseTo(-0.125, 12);
+    expect(items[0]?.kind === "segment" && items[0].piece).toBeUndefined();
+  });
+
+  it("splits a segment that runs from far to near into contiguous pieces", () => {
+    const { items } = buildScene(camera3([{ kind: "line", id: "l", from: [0, 0, -4], to: [6, 0, 2], tone: "axis", dashed: true }]));
+    expect(ids(items)).toEqual(["l#0", "l#1", "l#2", "l#3", "l#4", "l#5"]);
+    const pieces = items.filter((item) => item.kind === "segment");
+    expect(pieces.map((piece) => piece.depth)).toEqual([-3.5, -2.5, -1.5, -0.5, 0.5, 1.5]);
+    pieces.forEach((piece, index) => {
+      expect(piece.piece).toEqual({ index, count: 6, offset: index });
+      expect(piece.dashed).toBe(true);
+      const next = pieces[index + 1];
+      if (next) expect(next.from).toEqual(piece.to);
+    });
+    expect(pieces[0]?.from).toEqual({ x: 0, y: 0, depth: -4 });
+    expect(pieces[5]?.to).toEqual({ x: 6, y: 0, depth: 2 });
+  });
+
+  it("caps the number of pieces", () => {
+    const { items } = buildScene(camera3([{ kind: "line", id: "l", from: [0, 0, -100], to: [1, 0, 100], tone: "axis" }]));
+    expect(items).toHaveLength(MAX_PIECES);
+  });
+
+  it("draws a near part of a long line over a shorter line behind it", () => {
+    // The long line's mean depth (0) is behind the short line (depth 1), but where they cross
+    // (x = 4.5) the long line is at depth 4.5, so that part must be drawn last.
+    const { items } = buildScene(
+      camera3([
+        { kind: "line", id: "long", from: [-5, 0, -5], to: [5, 0, 5], tone: "primary" },
+        { kind: "line", id: "short", from: [4.5, -1, 1], to: [4.5, 1, 1], tone: "secondary" },
+      ]),
+    );
+    const order = ids(items);
+    const crossing = items.find((item) => item.kind === "segment" && item.from.x <= 4.5 && item.to.x >= 4.5 && item.id.startsWith("long"));
+    expect(crossing?.id).toBe("long#9");
+    expect(order.indexOf("long#9")).toBeGreaterThan(order.indexOf("short"));
+    expect(order.indexOf("long#0")).toBeLessThan(order.indexOf("short"));
+  });
+
+  it("splits arrow shafts too, keeping one arrowhead at the tip", () => {
+    const { items } = buildScene(camera3([{ kind: "arrow", id: "a", from: [0, 0, -2], to: [3, 0, 2], tone: "primary" }]));
+    expect(ids(items).filter((id) => id.startsWith("a:shaft"))).toHaveLength(4);
+    expect(ids(items).filter((id) => id === "a:head")).toHaveLength(1);
   });
 
   it("skips invalid objects, reports them, and still draws the rest", () => {

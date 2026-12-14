@@ -7,10 +7,11 @@
  *   validate → (4D: rotate in 4D, project to 3D) → camera or axis-plane view → ScreenPoint
  *
  * Drawing order: items are sorted by layer (geometry, then labels on top), then by depth
- * from far to near. Depth sorting uses one depth per item (a segment's mean depth), so it is
- * APPROXIMATE: segments that intersect, or that span very different depths, can be drawn in
- * the wrong order where they overlap. That is acceptable for thin line art such as axes,
- * arrows and wireframes, and is why this scene does not support solid filled surfaces.
+ * from far to near (painter's algorithm). A long segment that runs from far to near is split
+ * into pieces (see splitSegment), each sorted by its own depth, so where two lines cross the
+ * nearer one is drawn on top. Sorting is still per piece, not per pixel: two pieces that
+ * cross at almost the same depth may tie. That is fine for line art (axes, arrows,
+ * wireframes), and is why this scene does not support solid filled surfaces.
  *
  * buildScene never throws. Objects that cannot be drawn are skipped and reported in `issues`.
  */
@@ -48,7 +49,23 @@ export interface SceneInput {
 export type SceneLayer = 0 | 1;
 
 export type SceneItem =
-  | { kind: "segment"; id: string; from: ScreenPoint; to: ScreenPoint; depth: number; layer: SceneLayer; tone: SceneTone; dashed: boolean }
+  | {
+      kind: "segment";
+      id: string;
+      from: ScreenPoint;
+      to: ScreenPoint;
+      depth: number;
+      layer: SceneLayer;
+      tone: SceneTone;
+      dashed: boolean;
+      /** Set when this is one piece of a split segment: renderers should not round its ends. */
+      piece?: {
+        index: number;
+        count: number;
+        /** View-space distance from the start of the whole segment, to keep dashes continuous. */
+        offset: number;
+      };
+    }
   | {
       kind: "arrowhead";
       id: string;
@@ -80,6 +97,36 @@ export interface Scene {
 export const MIN_SCREEN_ARROW = 1e-6;
 
 const mean = (values: readonly number[]) => values.reduce((sum, v) => sum + v, 0) / values.length;
+
+/** A split segment's pieces each span at most this much depth (view units, about world units). */
+export const MAX_PIECE_DEPTH = 1;
+/** Upper bound on pieces per segment, to keep the number of drawn elements small. */
+export const MAX_PIECES = 16;
+
+type SegmentItem = Extract<SceneItem, { kind: "segment" }>;
+
+/**
+ * Splits a segment into pieces that each span at most MAX_PIECE_DEPTH of depth, so each can be
+ * depth-sorted on its own. The projection of a straight line is a straight line, so
+ * interpolating on screen draws exactly the same line; depth is interpolated with it.
+ * A segment that stays at about one depth is returned unchanged, with its own id.
+ */
+export function splitSegment(segment: SegmentItem): SegmentItem[] {
+  const { from, to } = segment;
+  const count = Math.min(MAX_PIECES, Math.max(1, Math.ceil(Math.abs(to.depth - from.depth) / MAX_PIECE_DEPTH)));
+  if (count === 1) return [segment];
+  const at = (t: number): ScreenPoint => ({
+    x: from.x + (to.x - from.x) * t,
+    y: from.y + (to.y - from.y) * t,
+    depth: from.depth + (to.depth - from.depth) * t,
+  });
+  const length = Math.hypot(to.x - from.x, to.y - from.y);
+  return Array.from({ length: count }, (_, index) => {
+    const a = at(index / count);
+    const b = at((index + 1) / count);
+    return { ...segment, id: `${segment.id}#${index}`, from: a, to: b, depth: mean([a.depth, b.depth]), piece: { index, count, offset: (length * index) / count } };
+  });
+}
 
 /**
  * Projects world points through exactly the pipeline buildScene uses (4D rotation and
@@ -160,7 +207,7 @@ export function buildScene(input: SceneInput): Scene {
         const p = projectAll(object.id, [object.from, object.to]);
         if (!p) break;
         const [from, to] = p as [ScreenPoint, ScreenPoint];
-        items.push({ kind: "segment", id: object.id, from, to, depth: mean([from.depth, to.depth]), layer: 0, tone: object.tone, dashed: object.dashed ?? false });
+        items.push(...splitSegment({ kind: "segment", id: object.id, from, to, depth: mean([from.depth, to.depth]), layer: 0, tone: object.tone, dashed: object.dashed ?? false }));
         break;
       }
       case "arrow": {
@@ -175,7 +222,7 @@ export function buildScene(input: SceneInput): Scene {
           items.push({ kind: "point", id: object.id, at: to, depth: to.depth, layer: 0, tone: object.tone });
           break;
         }
-        items.push({ kind: "segment", id: `${object.id}:shaft`, from, to, depth: mean([from.depth, to.depth]), layer: 0, tone: object.tone, dashed: false });
+        items.push(...splitSegment({ kind: "segment", id: `${object.id}:shaft`, from, to, depth: mean([from.depth, to.depth]), layer: 0, tone: object.tone, dashed: false }));
         items.push({ kind: "arrowhead", id: `${object.id}:head`, tip: to, direction: { x: dx / length, y: dy / length }, depth: to.depth, layer: 0, tone: object.tone });
         break;
       }
