@@ -96,6 +96,13 @@ export function getModule(id: string): LearningModule | undefined {
   return isModuleId(id) ? learningModules.find((module) => module.id === id) : undefined;
 }
 
+/** The module for a known ID. Every ModuleId has a module, so this never fails at runtime. */
+export function requireModule(id: ModuleId): LearningModule {
+  const learningModule = getModule(id);
+  if (!learningModule) throw new Error(`No module with ID "${id}"`);
+  return learningModule;
+}
+
 /** URL of a module experience. */
 export function moduleHref(id: ModuleId, experience: ModuleExperienceId = "learn"): string {
   const segment = MODULE_EXPERIENCES.find((e) => e.id === experience)?.segment;
