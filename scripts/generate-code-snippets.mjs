@@ -46,6 +46,23 @@ const COURSES = [
       { file: "lib/embeddings/positional.ts", names: ["addPositions"] },
     ],
   },
+  {
+    output: "content/implement/positional-encoding/code-snippets.generated.ts",
+    regions: [
+      "lib/positional/vectors.ts",
+      "lib/positional/sinusoidal.ts",
+      "lib/positional/learned.ts",
+      "lib/positional/rope.ts",
+      "lib/positional/pipeline.ts",
+      "lib/positional-course/candidates.ts",
+    ],
+    functions: [
+      {
+        file: "lib/positional/validate.ts",
+        names: ["assertDimension", "assertEvenDimension", "assertBase", "assertPosition", "assertSequenceLength", "assertFiniteVector", "assertSameLength"],
+      },
+    ],
+  },
 ];
 
 for (const course of COURSES) {

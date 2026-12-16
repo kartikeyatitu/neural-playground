@@ -90,15 +90,16 @@ const MODULE_DETAILS: Record<ModuleId, ModuleDetails> = {
     title: "Positional Encoding",
     summary: "How a Transformer knows the order of its tokens.",
     introduction:
-      "Self-attention treats its input as an unordered set, so without extra information “dog bites man” and “man bites dog” look the same. Positional encodings inject order. This module compares absolute sinusoidal encodings with Rotary Position Embedding (RoPE), which rotates query and key vectors so attention depends on relative position.",
+      "Token embeddings say which token is which, but not where it sits, and self-attention on its own ignores order, so without extra information “dog bites man” and “man bites dog” look the same. This module covers the three most widely documented ways of adding order: learned position embeddings and fixed sinusoidal encodings, both added to the input, and Rotary Position Embedding (RoPE), which rotates queries and keys so that attention scores depend on relative position.",
     objectives: [
-      "Explain why attention on its own ignores token order.",
-      "Construct sinusoidal positional encodings and describe their frequencies.",
-      "Describe how RoPE rotates pairs of dimensions by a position-dependent angle.",
-      "Contrast absolute and relative position information.",
+      "Explain why self-attention without positional information cannot tell different token orders apart.",
+      "Construct sinusoidal positional encodings and relate each dimension's frequency to its wavelength.",
+      "Describe learned position embeddings and the length limit of a learned table.",
+      "Apply RoPE's pairwise rotations to queries and keys, and show why the attention score depends on relative position.",
+      "Compare learned, sinusoidal and rotary methods: where each acts, what is learned, and how each handles sequence length.",
     ],
     prerequisites: ["embeddings"],
-    availability: { learn: "overview", experiment: false, implement: false },
+    availability: { learn: "lesson", experiment: true, implement: true },
   },
   "self-attention": {
     title: "Self-Attention",

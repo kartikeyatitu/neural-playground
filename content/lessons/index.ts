@@ -4,12 +4,14 @@
  */
 import type { ModuleId } from "../modules";
 import { embeddingsLesson } from "./embeddings";
+import { positionalEncodingLesson } from "./positional-encoding";
 import { tokenizationLesson } from "./tokenization";
 import type { Lesson, LessonBlock, PipelineOutput, TokenPiece } from "./types";
 
 const LESSONS: Partial<Record<ModuleId, Lesson>> = {
   tokenization: tokenizationLesson,
   embeddings: embeddingsLesson,
+  "positional-encoding": positionalEncodingLesson,
 };
 
 export function getLesson(id: ModuleId): Lesson | undefined {
@@ -66,6 +68,14 @@ function blockText(block: LessonBlock): string[] {
       return block.items.map((item) => item.label);
     case "vectors":
       return [block.caption, block.note ?? "", ...block.points.map((point) => point.label)];
+    case "heatmap":
+      // Like a matrix: the numbers are glanced at; captions and axis names are read.
+      return [block.caption, block.note ?? "", block.rowAxis, block.columnAxis];
+    case "series":
+      return [block.caption, block.note ?? "", block.xLabel, block.yLabel, ...block.series.map((s) => s.label)];
+    case "check":
+      // Questions and options are read before answering; explanations appear only afterwards.
+      return block.questions.flatMap((q) => [q.question, ...q.options]);
   }
 }
 
