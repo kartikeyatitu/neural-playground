@@ -2,7 +2,7 @@ import { useId, type Dispatch } from "react";
 import { BUTTON, pillClass } from "@/components/experiments/tokenization/lab-ui";
 import { SIMILARITY_PRESETS } from "@/content/experiments/embeddings/similarity-presets";
 import { canScale } from "@/lib/embeddings/similarity";
-import { NumberField } from "../ui/NumberField";
+import { NumberField } from "@/components/experiments/shared/NumberField";
 import { COORDINATE_LIMIT, SCALE_FACTORS, type ScaleFactor, type SimilarityAction, type SimilarityState } from "../similarity-state";
 
 const SCALE_LABELS: Record<ScaleFactor, string> = { 2: "B × 2", 0.5: "B × ½", [-1]: "B × (−1)" };

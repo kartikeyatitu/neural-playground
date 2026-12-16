@@ -8,7 +8,7 @@ import { BeyondTwoD } from "./similarity/BeyondTwoD";
 import { CosineSteps, DotProductSteps, MagnitudeSteps, SimilarityInsights } from "./similarity/CalculationSteps";
 import { VectorInputs } from "./similarity/VectorInputs";
 import type { SimilarityAction, SimilarityState } from "./similarity-state";
-import { VectorCanvas } from "./ui/VectorCanvas";
+import { VectorCanvas } from "@/components/experiments/shared/VectorCanvas";
 
 interface SimilarityExplorerProps {
   state: SimilarityState;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeCourseExpected, formatValue, gradeCandidate, runCourseTest, sameValue } from "./course-tests";
+import { describeCourseExpected, formatValue, gradeCandidate, runCourseTest, sameValue } from "../course/course-tests";
 import { EmbeddingError } from "./errors";
 import { lookupSequence, oneHotLookup } from "./lookup";
 import { createEmbeddingMatrix, getRow } from "./matrix";

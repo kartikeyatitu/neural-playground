@@ -6,7 +6,7 @@ import { EXTENDED_VOCABULARY, TABLE_SIZE_PRESETS } from "@/content/experiments/e
 import { BYTES_PER_VALUE, formatBytes, memoryBytes, parameterCount, resizeTable } from "@/lib/embeddings/table";
 import type { Matrix } from "@/lib/embeddings/vector-math";
 import { DIMENSION_LIMITS, type DimensionAction, type DimensionState } from "./lab-state";
-import { MatrixGrid } from "./ui/MatrixGrid";
+import { MatrixGrid } from "@/components/experiments/shared/MatrixGrid";
 
 interface DimensionExplorerProps {
   state: DimensionState;

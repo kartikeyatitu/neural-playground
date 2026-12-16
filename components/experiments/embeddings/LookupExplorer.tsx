@@ -13,8 +13,8 @@ import {
   type TableAction,
   type TableState,
 } from "./lab-state";
-import { MatrixGrid } from "./ui/MatrixGrid";
-import { NumberField } from "./ui/NumberField";
+import { MatrixGrid } from "@/components/experiments/shared/MatrixGrid";
+import { NumberField } from "@/components/experiments/shared/NumberField";
 
 interface LookupExplorerProps {
   table: TableState;

@@ -13,7 +13,7 @@ import { apply, compose, degreesToRadians } from "@/lib/visualization/transforms
 import { PLANES_4D } from "@/lib/visualization/types";
 import { vectorSceneObjects } from "@/lib/visualization/vector-scene";
 import { CosineSteps, DotProductSteps, MagnitudeSteps } from "./similarity/CalculationSteps";
-import { NumberField } from "./ui/NumberField";
+import { NumberField } from "@/components/experiments/shared/NumberField";
 import {
   MAX_VECTORS,
   MIN_VECTORS,

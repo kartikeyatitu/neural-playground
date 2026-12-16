@@ -13,7 +13,7 @@ import {
   getRowV1, getRowV2, getRowV3, lookupV1, lookupV2, lookupV3, pipelineV1, pipelineV2, pipelineV3,
   positionsV1, positionsV2, positionsV3, rankV1, rankV2, rankV3, updateV1, updateV2, updateV3,
 } from "./candidates";
-import type { CandidateExercise, CourseTest } from "./course-tests";
+import type { CandidateExercise, CourseTest, RunnerSpec } from "../course/course-tests";
 import { EmbeddingError } from "./errors";
 import { lookupSequence, oneHotLookup, tokenIds } from "./lookup";
 import { createEmbeddingMatrix, getRow, matrixShape, type EmbeddingMatrix } from "./matrix";
@@ -101,12 +101,7 @@ export const COURSE_TESTS: Readonly<Record<CourseLessonId, readonly CourseTest[]
 
 // ── Runners: the lesson's code on the learner's input ────────────────────────
 
-export interface RunnerSpec {
-  intro: string;
-  inputs: readonly { label: string; defaultValue: string }[];
-  samples: readonly { label: string; values: readonly string[] }[];
-  run: (values: readonly string[]) => { ok: true; rows: { label: string; value: string }[] } | { ok: false; message: string };
-}
+export type { RunnerSpec };
 
 const wholeNumber = (text: string): number | null => (/^\s*\d+\s*$/.test(text) ? Number(text) : null);
 const decimal = (text: string): number | null => (/^\s*-?(\d+\.?\d*|\.\d+)\s*$/.test(text) ? Number(text) : null);
