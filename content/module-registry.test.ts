@@ -6,6 +6,7 @@ import {
   getExperienceStatus,
   getModule,
   getPrerequisites,
+  isHrefAvailable,
   isModuleId,
   moduleHref,
 } from "./module-registry";
@@ -77,8 +78,15 @@ describe("getExperienceStatus", () => {
     }
   });
 
+  it("reports all three Positional Encoding experiences as available", () => {
+    expect(getExperienceStatus("positional-encoding", "learn")).toBe("available");
+    expect(getExperienceStatus("positional-encoding", "experiment")).toBe("available");
+    expect(getExperienceStatus("positional-encoding", "implement")).toBe("available");
+  });
+
   it("reports an overview, not a full lesson, for modules without one", () => {
-    for (const id of MODULE_IDS.filter((id) => id !== "tokenization" && id !== "embeddings")) {
+    const started = ["tokenization", "embeddings", "positional-encoding"];
+    for (const id of MODULE_IDS.filter((id) => !started.includes(id))) {
       expect(getExperienceStatus(id, "learn")).toBe("overview");
       expect(getExperienceStatus(id, "experiment")).toBe("upcoming");
       expect(getExperienceStatus(id, "implement")).toBe("upcoming");
@@ -144,5 +152,30 @@ describe("getAdjacentModules", () => {
     const { previous, next } = getAdjacentModules("llm-inference");
     expect(previous?.id).toBe("transformer-architectures");
     expect(next).toBeUndefined();
+  });
+});
+
+describe("isHrefAvailable", () => {
+  it("follows each experience's availability, with or without a hash", () => {
+    for (const learningModule of learningModules) {
+      for (const experience of MODULE_EXPERIENCES) {
+        const href = moduleHref(learningModule.id, experience.id);
+        const expected = experience.id === "learn" || getExperienceStatus(learningModule.id, experience.id) === "available";
+        expect(isHrefAvailable(href), href).toBe(expected);
+        expect(isHrefAvailable(`${href}#section`), `${href}#section`).toBe(expected);
+      }
+    }
+  });
+
+  it("treats unknown modules and experiences as unavailable", () => {
+    expect(isHrefAvailable("/learn/not-a-module/experiment")).toBe(false);
+    expect(isHrefAvailable("/learn/embeddings/playground")).toBe(false);
+    expect(isHrefAvailable("/learn/__proto__")).toBe(false);
+  });
+
+  it("leaves links outside /learn/<module> alone", () => {
+    expect(isHrefAvailable("/learn")).toBe(true);
+    expect(isHrefAvailable("https://arxiv.org/abs/1706.03762")).toBe(true);
+    expect(isHrefAvailable("#section")).toBe(true);
   });
 });

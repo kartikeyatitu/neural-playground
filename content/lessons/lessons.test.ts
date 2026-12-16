@@ -67,6 +67,31 @@ describe.each(getAllLessons().map((lesson): [string, Lesson] => [lesson.moduleId
           }
           for (const label of block.angle ?? []) expect(labels).toContain(label);
         }
+        if (block.type === "heatmap") {
+          expect(block.rowLabels).toHaveLength(block.values.length);
+          for (const row of block.values) expect(row).toHaveLength(block.columnLabels.length);
+          expect(block.range[0]).toBeLessThan(block.range[1]);
+          expect(block.values.flat().every(Number.isFinite)).toBe(true);
+        }
+        if (block.type === "series") {
+          expect(block.x.length).toBeGreaterThan(1);
+          expect(block.series.length).toBeGreaterThan(0);
+          for (const s of block.series) {
+            expect(s.values, `series "${s.label}"`).toHaveLength(block.x.length);
+            expect(s.values.every(Number.isFinite)).toBe(true);
+          }
+          const labels = block.series.map((s) => s.label);
+          expect(labels.filter((label, index) => labels.indexOf(label) !== index)).toEqual([]);
+        }
+        if (block.type === "check") {
+          expect(block.questions.length).toBeGreaterThan(0);
+          for (const q of block.questions) {
+            expect(Number.isInteger(q.answer) && q.answer >= 0 && q.answer < q.options.length, q.question).toBe(true);
+            const repeated = q.options.filter((option, index) => q.options.indexOf(option) !== index);
+            expect(repeated, `options of "${q.question}" are distinct`).toEqual([]);
+            expect(q.explanation.trim()).not.toBe("");
+          }
+        }
         if (block.type === "flow") {
           // A flow alternates data and the step that transforms it: text → tokenizer → IDs → …
           expect(block.steps.length).toBeGreaterThan(1);
@@ -97,8 +122,8 @@ describe.each(getAllLessons().map((lesson): [string, Lesson] => [lesson.moduleId
 );
 
 describe("lesson registry", () => {
-  it("has Tokenization and Embeddings lessons and none for modules not yet written", () => {
-    const written = ["tokenization", "embeddings"] as const;
+  it("has Tokenization, Embeddings and Positional Encoding lessons and none for modules not yet written", () => {
+    const written = ["tokenization", "embeddings", "positional-encoding"] as const;
     for (const id of written) expect(getLesson(id)?.moduleId).toBe(id);
     for (const id of MODULE_IDS.filter((id) => !written.some((w) => w === id))) {
       expect(getLesson(id)).toBeUndefined();
@@ -191,6 +216,31 @@ describe("reading time", () => {
 });
 
 describe("related links", () => {
+  it("point at real Positional Encoding explorers", async () => {
+    const { getLesson } = await import("./index");
+    const { EXPLORERS } = await import("../../components/experiments/positional-encoding/explorers");
+    const lesson = getLesson("positional-encoding");
+    const links = (lesson?.sections ?? []).flatMap((section) => section.blocks).flatMap((block) => (block.type === "related" ? block.items : []));
+    expect(links.length).toBeGreaterThanOrEqual(8);
+    const explorerIds: readonly string[] = EXPLORERS.map((explorer) => explorer.id);
+    for (const explorer of explorerIds) expect(links.some((link) => link.href.endsWith(`#${explorer}`)), explorer).toBe(true);
+    for (const link of links) {
+      const [path, anchor = ""] = link.href.split("#");
+      expect(link.kind).toBe("experiment");
+      expect(path).toBe("/learn/positional-encoding/experiment");
+      expect(explorerIds, link.href).toContain(anchor);
+    }
+  });
+
+  it("hide Positional Encoding Experiment links while the Experiment is unavailable", async () => {
+    const { getLesson } = await import("./index");
+    const { getExperienceStatus, isHrefAvailable } = await import("../module-registry");
+    const lesson = getLesson("positional-encoding");
+    const links = (lesson?.sections ?? []).flatMap((section) => section.blocks).flatMap((block) => (block.type === "related" ? block.items : []));
+    const available = getExperienceStatus("positional-encoding", "experiment") === "available";
+    for (const link of links) expect(isHrefAvailable(link.href), link.href).toBe(available);
+  });
+
   it("point at real Embeddings experience pages and anchors", async () => {
     const { getLesson } = await import("./index");
     const lesson = getLesson("embeddings");

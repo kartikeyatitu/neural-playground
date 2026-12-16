@@ -1,4 +1,4 @@
-import { parseCellValue } from "../../../../lib/embeddings/table";
+import { parseCellValue } from "../../../lib/embeddings/table";
 
 /**
  * Whether a NumberField should keep showing what the learner typed: while it is half-typed

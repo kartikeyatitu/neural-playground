@@ -17,6 +17,10 @@ interface MatrixGridProps {
   /** Cells to show as filler (e.g. randomly initialised), dimmer and in italics. */
   fillerCells?: readonly (readonly boolean[])[];
   compact?: boolean;
+  /** Header of the row-index column; "ID" for an embedding table. */
+  indexHeader?: string;
+  /** Header of the row-label column; "Token" for an embedding table. */
+  labelHeader?: string;
 }
 
 /**
@@ -35,6 +39,8 @@ export function MatrixGrid({
   onSelectRow,
   fillerCells,
   compact = false,
+  indexHeader = "ID",
+  labelHeader = "Token",
 }: MatrixGridProps) {
   const captionId = `${id}-caption`;
   const cell = compact ? "px-2 py-1" : "px-3 py-2";
@@ -54,10 +60,10 @@ export function MatrixGrid({
           <thead className="bg-canvas">
             <tr>
               <th scope="col" className={`${cell} text-left font-sans font-medium text-fg`}>
-                ID
+                {indexHeader}
               </th>
               <th scope="col" className={`${cell} text-left font-sans font-medium text-fg`}>
-                Token
+                {labelHeader}
               </th>
               {columnLabels.map((label) => (
                 <th key={label} scope="col" className={`${cell} font-medium text-muted`}>

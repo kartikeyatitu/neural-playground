@@ -6,6 +6,8 @@ export interface CanvasVector {
   x: number;
   y: number;
   tone: "a" | "b";
+  /** Drawn dashed, e.g. a vector after a transformation, next to its solid original. */
+  dashed?: boolean;
 }
 
 interface VectorCanvasProps {
@@ -18,6 +20,8 @@ interface VectorCanvasProps {
   projection: { from: Point; foot: Point } | null;
   /** Full text description; the drawing is also summarised in visible text next to it. */
   description: string;
+  /** Symbol written at the angle arc. */
+  arcLabel?: string;
 }
 
 const TONES = {
@@ -29,7 +33,7 @@ const TONES = {
  * Draws two vectors on a fixed coordinate plane. All positions come from plot-geometry.ts;
  * this component contains no maths beyond looking up colours.
  */
-export function VectorCanvas({ id, frame, vectors, arc, projection, description }: VectorCanvasProps) {
+export function VectorCanvas({ id, frame, vectors, arc, projection, description, arcLabel = "θ" }: VectorCanvasProps) {
   const origin = toScreen(frame, 0, 0);
   const grid = gridValues(frame);
   const edge = { low: toScreen(frame, frame.min, frame.min), high: toScreen(frame, frame.max, frame.max) };
@@ -119,7 +123,7 @@ export function VectorCanvas({ id, frame, vectors, arc, projection, description 
         <g>
           <path d={arc.path} className="fill-none stroke-fg/70" strokeWidth={1.5} />
           <text x={arc.label.x} y={arc.label.y + 4} textAnchor="middle" className="fill-fg text-[13px] italic">
-            θ
+            {arcLabel}
           </text>
         </g>
       )}
@@ -142,6 +146,7 @@ export function VectorCanvas({ id, frame, vectors, arc, projection, description 
                 y2={end.y}
                 className={tone.stroke}
                 strokeWidth={2.25}
+                strokeDasharray={vector.dashed ? "6 4" : undefined}
                 markerEnd={`url(#${marker(vector.tone)})`}
               />
             )}

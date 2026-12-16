@@ -109,6 +109,21 @@ export function moduleHref(id: ModuleId, experience: ModuleExperienceId = "learn
   return segment ? `/learn/${id}/${segment}` : `/learn/${id}`;
 }
 
+/**
+ * Whether an in-app link leads somewhere usable: /learn/<module>[/<experience>][#hash] links
+ * are available only when that experience is (so lessons never send learners to a
+ * "coming soon" page); any other link is left alone.
+ */
+export function isHrefAvailable(href: string): boolean {
+  const match = /^\/learn\/([^/#?]+)(?:\/([^/#?]+))?\/?(?:[#?].*)?$/.exec(href);
+  if (!match) return true;
+  const [, id = "", segment] = match;
+  if (!isModuleId(id)) return false;
+  const experience = segment === undefined ? MODULE_EXPERIENCES[0] : MODULE_EXPERIENCES.find((e) => e.segment === segment);
+  if (!experience) return false;
+  return experience.id === "learn" || getExperienceStatus(id, experience.id) === "available";
+}
+
 export interface AdjacentModules {
   previous: LearningModule | undefined;
   next: LearningModule | undefined;

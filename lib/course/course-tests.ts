@@ -1,7 +1,8 @@
 /**
- * Generic test running for the Embeddings course: deep comparison with a tolerance, display
- * of any value, and "find the correct implementation" exercises. Every function a test or
- * exercise runs is compiled TypeScript; nothing is evaluated from text.
+ * Generic test running shared by the Implement courses (Embeddings, Positional Encoding): deep
+ * comparison with a tolerance, display of any value, runners for learner input, and "find the
+ * correct implementation" exercises. Every function a test, runner or exercise calls is
+ * compiled TypeScript; nothing is evaluated from text.
  */
 
 export const COURSE_TOLERANCE = 1e-9;
@@ -69,6 +70,18 @@ export function runCourseTest(test: CourseTest): CourseOutcome {
     const pass = test.expected.kind === "throws" && (test.expected.problem === undefined || test.expected.problem === problem);
     return { pass, actual: `an error (${problem ?? (error instanceof Error ? error.message : "unknown")})` };
   }
+}
+
+// ── Runners: a lesson's code on the learner's input ─────────────────────────
+
+export type RunnerOutput = { ok: true; rows: { label: string; value: string }[] } | { ok: false; message: string };
+
+export interface RunnerSpec {
+  intro: string;
+  inputs: readonly { label: string; defaultValue: string }[];
+  samples: readonly { label: string; values: readonly string[] }[];
+  /** Parses the typed text itself and runs compiled functions; never evaluates the text. */
+  run: (values: readonly string[]) => RunnerOutput;
 }
 
 // ── "Find the correct implementation" exercises ─────────────────────────────

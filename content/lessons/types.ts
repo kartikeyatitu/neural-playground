@@ -4,6 +4,7 @@
  *
  * Inline text in any string field may contain `backtick` spans, which render as code.
  */
+import type { QuizQuestion } from "../implement/types";
 import type { ModuleId } from "../modules";
 
 /** One token in an example. `text` keeps its real spacing, e.g. " cat" with a leading space. */
@@ -118,6 +119,41 @@ export type LessonBlock =
       /** Links to the matching hands-on pages (Experiment explorers, Implement lessons). */
       type: "related";
       items: readonly { label: string; href: string; kind: "experiment" | "implement" }[];
+    }
+  | {
+      /**
+       * A grid of numbers coloured on a diverging scale (negative / zero / positive), e.g.
+       * positions × dimensions. Every value is also listed in a table, so colour is never the
+       * only way to read it.
+       */
+      type: "heatmap";
+      caption: string;
+      /** What the rows and columns are, e.g. "Position" and "Dimension". */
+      rowAxis: string;
+      columnAxis: string;
+      rowLabels: readonly string[];
+      columnLabels: readonly string[];
+      values: readonly (readonly number[])[];
+      /** The values shown at full colour; anything beyond is clamped. */
+      range: readonly [number, number];
+      note?: string;
+    }
+  | {
+      /** Line chart of several series sampled at the same x values, e.g. sine waves across positions. */
+      type: "series";
+      caption: string;
+      xLabel: string;
+      yLabel: string;
+      x: readonly number[];
+      series: readonly { label: string; values: readonly number[] }[];
+      /** Fixed y-axis range; defaults to the data's range. */
+      yRange?: readonly [number, number];
+      note?: string;
+    }
+  | {
+      /** Multiple-choice knowledge check; answers are explained after the reader checks. */
+      type: "check";
+      questions: readonly QuizQuestion[];
     };
 
 export interface LessonSection {

@@ -1,12 +1,16 @@
 import Link from "next/link";
+import { KnowledgeCheck } from "@/components/implement/shared/KnowledgeCheck";
+import { isHrefAvailable } from "@/content/module-registry";
 import type { LessonBlock as LessonBlockData } from "@/content/lessons/types";
 import { Callout } from "./Callout";
 import { DataTable } from "./DataTable";
 import { FlowDiagram } from "./FlowDiagram";
 import { FormulaBlock } from "./FormulaBlock";
+import { HeatmapDiagram } from "./HeatmapDiagram";
 import { MatrixDiagram } from "./MatrixDiagram";
 import { PipelineDiagram } from "./PipelineDiagram";
 import { RichText } from "./RichText";
+import { SeriesChart } from "./SeriesChart";
 import { SpaceLegend, TokenSequence, hasVisibleSpace } from "./TokenSequence";
 import { VectorPlot } from "./VectorPlot";
 
@@ -113,12 +117,15 @@ export function LessonBlock({ block, id }: LessonBlockProps) {
         />
       );
 
-    case "related":
+    case "related": {
+      // Links to an Experiment or Implement page that is not available yet are left out.
+      const items = block.items.filter((item) => isHrefAvailable(item.href));
+      if (items.length === 0) return null;
       return (
         <nav aria-label="Try it yourself" className="flex flex-col gap-2 rounded-2xl border border-line px-4 py-3">
           <p className="text-sm font-medium text-fg">Try it yourself</p>
           <ul className="flex flex-wrap gap-2">
-            {block.items.map((item) => (
+            {items.map((item) => (
               <li key={item.href}>
                 <Link
                   href={item.href}
@@ -132,6 +139,7 @@ export function LessonBlock({ block, id }: LessonBlockProps) {
           </ul>
         </nav>
       );
+    }
 
     case "vectors":
       return (
@@ -145,6 +153,43 @@ export function LessonBlock({ block, id }: LessonBlockProps) {
           {...(block.angle ? { angle: block.angle } : {})}
           {...(block.note ? { note: block.note } : {})}
         />
+      );
+
+    case "heatmap":
+      return (
+        <HeatmapDiagram
+          id={id}
+          caption={block.caption}
+          rowAxis={block.rowAxis}
+          columnAxis={block.columnAxis}
+          rowLabels={block.rowLabels}
+          columnLabels={block.columnLabels}
+          values={block.values}
+          range={block.range}
+          {...(block.note ? { note: block.note } : {})}
+        />
+      );
+
+    case "series":
+      return (
+        <SeriesChart
+          id={id}
+          caption={block.caption}
+          xLabel={block.xLabel}
+          yLabel={block.yLabel}
+          x={block.x}
+          series={block.series}
+          {...(block.yRange ? { yRange: block.yRange } : {})}
+          {...(block.note ? { note: block.note } : {})}
+        />
+      );
+
+    case "check":
+      return (
+        <section aria-label="Check your understanding" className="flex flex-col gap-3 rounded-2xl border border-line p-4 sm:p-5">
+          <p className="text-sm font-medium text-fg">Check your understanding</p>
+          <KnowledgeCheck questions={block.questions} />
+        </section>
       );
   }
 }
