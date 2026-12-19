@@ -1,8 +1,8 @@
 # Neural Playground: product and technical report
 
-As of 16 December 2026. Live at https://neural-playground-self.vercel.app; the live site reflects `main`.
-Repository: `kartikeyatitu/neural-playground` (private). Five pull requests merged into `main`.
-Module 3 (Positional Encoding) is complete on branch `feature/positional-encoding`. It is not yet committed, merged or deployed.
+As of 19 December 2026. Live at https://neural-playground-self.vercel.app; the live site reflects `main`.
+Repository: `kartikeyatitu/neural-playground` (private). Six pull requests merged into `main`; Modules 1–3 are live.
+Module 4 (Self-Attention) is complete on branch `feature/self-attention`. It is not yet committed, merged or deployed.
 
 This report gives an AI assistant or a new collaborator enough context to plan and build the next modules.
 
@@ -26,8 +26,8 @@ Each module has three tabs:
 |---|---|---|---|---|
 | 1 | Tokenization | Full lesson | ✅ Live | ✅ Live (12 lessons) |
 | 2 | Embeddings | Full lesson (12 sections) | ✅ Live (6 explorers) | ✅ Live (7 lessons + intro) |
-| 3 | Positional Encoding | Full lesson (14 sections) | ✅ On branch (6 explorers) | ✅ On branch (10 lessons + intro) |
-| 4 | Self-Attention | Overview only | Coming soon | Coming soon |
+| 3 | Positional Encoding | Full lesson (14 sections) | ✅ Live (6 explorers) | ✅ Live (10 lessons + intro) |
+| 4 | Self-Attention | Full lesson (15 sections, 5 chapters) | ✅ On branch (6 explorers) | ✅ On branch (15 lessons in 5 chapters + intro) |
 | 5 | Multi-Head Attention | Overview only | Coming soon | Coming soon |
 | 6 | Transformer Blocks | Overview only | Coming soon | Coming soon |
 | 7 | Transformer Architectures | Overview only | Coming soon | Coming soon |
@@ -118,7 +118,7 @@ Lessons 2–7 share one layout:
 
 Completed lessons get a ✓ for the current visit. Progress is not saved.
 
-### Module 3: Positional Encoding (complete on branch `feature/positional-encoding`, not yet merged)
+### Module 3: Positional Encoding (complete, live)
 
 **Learn.** Fourteen sections, each with misconception callouts and knowledge checks:
 - why Transformers need position, and what happens without it (permutation equivariance)
@@ -160,6 +160,53 @@ Maths lives in `lib/positional/`:
 
 Course logic (tests, runners and exercises) lives in `lib/positional-course/`. The runner, test-list and exercise screens are shared with Embeddings: `components/implement/shared/` and `lib/course/`.
 
+### Module 4: Self-Attention (complete on branch `feature/self-attention`, not yet merged)
+
+Self-attention lets every token build a new vector from the whole sequence. One head, one sequence:
+
+```
+X [n × d_model] → Q = X·Wq, K = X·Wk [n × dₖ], V = X·Wv [n × dᵥ]
+  → S = Q·Kᵀ [n × n] → × scale (default 1/√dₖ) → + M (0 allowed, −∞ blocked)
+  → A = softmax of each row (over the keys) → O = A·V [n × dᵥ]
+```
+
+**One library, three experiences.** Every number in Learn, Experiment and Implement comes from `lib/attention/`. Only the inputs of the worked example (X, Wq, Wk, Wv: n = 3, d_model = 3, dₖ = 4, dᵥ = 2, hand-made) are stored, in `content/self-attention/example-data.ts`. Tests compare them with values worked out by hand.
+
+**Learn.** 15 sections in 5 chapters: foundations (attention, why Transformers need it, Q/K/V, projections), attention mathematics (matrix multiplication, QKᵀ, √dₖ scaling, softmax, heatmaps), computing attention (weighted values, the full pipeline), masking and position (causal, padding, positions), and Transformer context (cost, FlashAttention, KV cache). It has 13 original diagrams; two are interactive (a heatmap where you pick the query, and an illustrative “it” sentence pair). It says explicitly that attention weights are not a full explanation of model behaviour (Jain & Wallace 2019; Wiegreffe & Pinter 2019).
+
+**Experiment.** Six explorers, one per URL hash (`#projections`, `#scores`, `#softmax`, `#heatmap`, `#masks`, `#pipeline`):
+1. **Q/K/V projections:** edit X, Wq, Wk, Wv (and optional biases); every cell's arithmetic.
+2. **Attention scores:** edit Q and K; S = QKᵀ with any cell explained; symmetric or not.
+3. **Scaling and softmax:** dₖ or a custom multiplier; every softmax step; naive overflow; order kept.
+4. **Heatmap and output:** pick a query, edit V; contributions wⱼ·vⱼ and the output, inside the values' range.
+5. **Causal and padding masks:** lengths 1–8; four masks side by side; a fully masked row and its flag.
+6. **Complete pipeline:** no position, learned, sinusoidal or RoPE; causal and padding; every matrix.
+
+State lives in pure reducers with a `view` function per explorer (`components/experiments/self-attention/*-state.ts`, tested); components only render.
+
+**Implement.** An introduction and 15 lessons in 5 chapters, with the same exercise and test architecture as Modules 2–3:
+
+| Chapter | Lessons |
+|---|---|
+| Mathematical foundations | data types · transpose · matrix multiplication · linear projection |
+| Constructing Q, K and V | Q/K/V · attention scores · scaling |
+| Softmax and masking | stable softmax · causal masks · padding masks |
+| Aggregation and complete attention | weighted sum · scaled dot-product attention · self-attention |
+| Positions and engineering quality | positional integration · edge cases, testing and cost |
+
+Each lesson: objectives, the idea, shapes, a worked example computed by the library, a “find the correct implementation” exercise (shown before the reference code), the library's own source, key lines, a runner, reference tests, common mistakes and a knowledge check. Course logic is in `lib/attention-course/`.
+
+**Library (`lib/attention/`).** `matrix` (transpose, multiply), `projection`, `scores` (QKᵀ, scale), `softmax` (stable, with every step), `masks`, `aggregation`, `scaled-dot-product`, `self-attention` (plus positions), `complexity`, `validate`, `limits`, `errors`.
+- `scaledDotProductAttention(Q, K, V, options)` takes Q, K, V as given (n_q may differ from n_k, the shape of cross-attention). `selfAttention(X, weights, options)` builds Q, K, V from the same X and calls it.
+- **Masks:** `true` = may attend (as PyTorch's `scaled_dot_product_attention`; the opposite of `nn.MultiheadAttention`'s `attn_mask` and `key_padding_mask`). Several masks combine with AND.
+- **Fully masked rows:** softmax would be 0/0. Standalone `softmax` refuses an all −∞ row; attention gives the row zero weights and a zero output and sets `fullyMaskedRows[i]`. NaN never reaches an output.
+- **Positions, applied once:** one `PositionOption`. Learned and sinusoidal vectors are added to X before the projections; RoPE rotates Q and K after them (dₖ must be even) and never V.
+- **Validation:** inputs must be finite; −∞ appears only where the mask puts it. Typed `AttentionError` problems for every refusal.
+- **Limits** (of this educational library, not of Transformers): 512 positions, 1024 columns, 2²¹ entries, checked before allocation.
+- **Cost:** `attentionCost` returns simplified multiplication counts (projections n·d_model·(2dₖ+dᵥ), scores n²·dₖ, aggregation n²·dᵥ, matrix n² entries), not runtime FLOPs or memory.
+
+**Simplified on purpose.** One head, one sequence, plain arrays of 64-bit numbers. Hand-made weights, nothing trained. No dropout, batching, fused kernels or reduced precision. FlashAttention and the KV cache are explained, not implemented.
+
 ### Product principles (followed throughout)
 - **Honest data.** Illustrative numbers are labelled. The site never claims compatibility with production tokenizers.
 - **True maths vs pictures.** Similarity is always computed from the original vectors, never from projected screen points. This is enforced by the type system.
@@ -174,7 +221,7 @@ Course logic (tests, runners and exercises) lives in `lib/positional-course/`. T
 - **Framework:** Next.js 16.4.6 (App Router, Turbopack) with `cacheComponents` and `partialPrefetching` on. React 19.3.
 - **Language:** strict TypeScript, with `exactOptionalPropertyTypes` and `noUncheckedIndexedAccess`.
 - **Styling:** Tailwind CSS 4, dark design tokens (`bg-canvas`, `bg-surface`, `text-fg`, `text-muted`, `border-line`, `accent`).
-- **Tests:** Vitest 4 in a node environment. 557 tests in 38 files on `main`; 801 tests in 52 files on `feature/positional-encoding`.
+- **Tests:** Vitest 4 in a node environment. 801 tests in 52 files on `main`; 1,092 tests in 65 files on `feature/self-attention`.
 - **Runtime dependencies:** only `next`, `react` and `react-dom`. No chart, 3D or maths libraries. No backend or database.
 - **CI:** GitHub Actions (`quality.yml`) runs test, typecheck and lint on every push and pull request.
 - **Deployment:** Vercel Git integration. Branches get preview deployments, and `main` deploys to production.
@@ -184,10 +231,11 @@ Course logic (tests, runners and exercises) lives in `lib/positional-course/`. T
 app/(workspace)/
   page.tsx                       dashboard
   learn/page.tsx                 module list
-  learn/[moduleId]/              generic routes (6 coming-soon modules)
+  learn/[moduleId]/              generic routes (4 overview modules)
   learn/tokenization/            dedicated routes: layout, page, experiment/, implement/
   learn/embeddings/              dedicated routes
-  learn/positional-encoding/     dedicated routes (on branch)
+  learn/positional-encoding/     dedicated routes
+  learn/self-attention/          dedicated routes (on branch)
 content/                         typed data: modules, lessons, Implement lesson content, presets
   modules.ts                     module catalogue + availability flags (what is published)
   module-registry.ts             experiences, status, hrefs, prerequisites
@@ -200,9 +248,12 @@ lib/                             pure logic, no React
   course/                        shared course types: tests, runners, exercises, grading
   positional/                    sinusoidal, learned, RoPE, position vectors, pipeline, method comparison
   positional-course/             Positional Encoding Implement candidates, tests, runners, registry
+  attention/                     single-head attention: matrices, projections, scores, softmax, masks, attention, cost
+  attention-course/              Self-Attention Implement candidates, tests, runners, registry
   visualization/                 renderer-neutral 3D/4D engine
 components/
-  learn/                         lesson renderer, module shell, route helpers
+  learn/                         lesson renderer (optional chapters), module shell, route helpers
+  attention/                     attention figures: matrices, projections, softmax, masks, heatmap
   experiments/<module>/          Experiment labs (client components)
   experiments/shared/            number field, matrix grid, vector canvas, URL-hash hook
   implement/shared/              course navigator, code block, quiz, progress, runner, tests, exercise
@@ -214,7 +265,8 @@ scripts/generate-code-snippets.mjs
 ### Key architecture decisions
 
 1. **Content is data.**
-   - Lessons are typed `LessonBlock` unions: paragraph, list, callout, definitions, tokens, table, flow, pipeline, formula, matrix, vectors and related. One generic renderer draws any lesson.
+   - Lessons are typed `LessonBlock` unions: paragraph, list, callout, definitions, tokens, table, flow, pipeline, formula, matrix, vectors, heatmap, series, check, related, and the attention figures (tensor, projection, matmul, softmax, contributions, mask, attention, tokenFocus). One generic renderer draws any lesson.
+   - A lesson may group its sections into `chapters`; the table of contents and the Implement navigator then group by chapter. Lessons and courses without chapters render exactly as before.
    - Tests check lesson consistency. For example, token pieces must join back into their source text.
 
 2. **Availability flags control what learners see.**
@@ -262,9 +314,9 @@ scripts/generate-code-snippets.mjs
 - **Checks:** 557 tests pass; typecheck and lint are clean; all 24 module routes return 200; unknown modules return a real 404.
 - **Dev warnings:** none on any route in development.
 - **Live site:** verified after each deploy.
-- **Branch `feature/positional-encoding`:**
-  - 801 tests pass; typecheck and lint are clean; the production build succeeds.
-  - Browser checks of every Positional Encoding page found no overflow and no console errors at 1440, 834 and 390 px.
+- **Branch `feature/self-attention`:**
+  - 1,092 tests pass; typecheck and lint are clean; the production build succeeds.
+  - Browser checks of every Self-Attention page found no overflow and no console errors at 1440, 834 and 390 px; the other modules' pages are unchanged.
   - Not yet merged or deployed.
 
 ---
@@ -277,6 +329,7 @@ scripts/generate-code-snippets.mjs
 | #3 | Embeddings Learn lesson, Experiment (lookup, matrix size, 2D similarity), Implement lesson 1 |
 | #4 | Visualization engine, 3D/4D/tesseract explorers, Implement lessons 2–7, Learn → lab links |
 | #5 | Per-module route bundles, removal of the Suspense dev warning, depth-sorting fix for 3D lines |
+| #6 | Positional Encoding Learn (14 sections), Experiment (6 explorers), Implement (10 lessons) |
 
 ---
 
@@ -284,19 +337,13 @@ scripts/generate-code-snippets.mjs
 - **Learners can't write their own code.** Implement exercises are "assemble" or "choose", not free coding. Real code entry would need a sandbox, for example a Web Worker with a restricted interpreter, which would likely mean a new dependency. This needs a product decision.
 - **Progress is per visit.** No persistence: that would need localStorage or a backend.
 - **Depth sorting is per piece, not per pixel.** That's fine for line art, but solid surfaces aren't supported.
-- **6 modules have overview pages only on `main`** (5 once Module 3 is merged).
-- **Positional Encoding examples are illustrative.**
-  - Embeddings, queries, keys and W_Q/W_K are hand-made.
-  - The learned tables are seeded random starting values, and nothing is trained.
-  - The pipeline stops at attention scores; softmax and values belong to Self-Attention.
+- **5 modules have overview pages only on `main`** (4 once Module 4 is merged).
+- **Examples are illustrative.** Embeddings, queries, keys, values and every weight matrix are hand-made; learned tables are seeded or hand-made; nothing is trained.
+- **Self-Attention is single-head.** Multiple heads, batching, dropout and optimized kernels are out of scope (multi-head attention is Module 5).
 
 ## 5. Suggested next steps
-1. **Merge Module 3** (Positional Encoding) once reviewed.
-2. **Self-Attention** (module 4): Q/K/V projections, scaled dot-product attention, softmax, masking. Reuse:
-   - `lib/embeddings/vector-math.ts`: `softmax`, `dot`, `vectorTimesMatrix`
-   - `lib/positional/pipeline.ts`: `projectRows`, `scoreMatrix`
-   - `lib/positional/rope.ts`: `calculateAttentionScore`
-   - the visualization engine
+1. **Merge Module 4** (Self-Attention) once reviewed.
+2. **Multi-Head Attention** (module 5): build on `lib/attention/` without repeating its maths. Planned: packed Wq, Wk, Wv and W_O; `splitHeads` and `concatenateHeads`; each head through `scaledDotProductAttention`; positions through the same `PositionOption` (added once before projection, RoPE per head after splitting); fully masked rows give the output bias b_O (or 0); cost and parameter counts with the output projection separate.
 3. **Optional:** saving progress locally, and a decision on sandboxed free-form coding.
 
 ### How to add a module (checklist)

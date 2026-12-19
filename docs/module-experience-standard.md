@@ -83,7 +83,7 @@ Implementations run as compiled code. Never evaluate learner-supplied code with 
 | 01 Tokenization | Lesson | Available | Available (12 lessons, on branch `feature/tokenization-implement`) |
 | 02 Embeddings | Lesson | Available (lookup, matrix size, similarity; training and positions planned) | Available (1 lesson: vectors; 7 planned) |
 | 03 Positional Encoding | Lesson (14 sections, with knowledge checks) | Available (6 explorers: order, sinusoidal matrix, frequencies, learned table, RoPE, compare) | Available (introduction and 10 lessons) |
-| 04 Self-Attention | Overview | Upcoming | Upcoming |
+| 04 Self-Attention | Lesson (15 sections in 5 chapters, with knowledge checks) | Available (6 explorers: projections, scores, scaling and softmax, heatmap and output, masks, pipeline) | Available (introduction and 15 lessons in 5 chapters) |
 | 05 Multi-Head Attention | Overview | Upcoming | Upcoming |
 | 06 Transformer Blocks | Overview | Upcoming | Upcoming |
 | 07 Transformer Architectures | Overview | Upcoming | Upcoming |
@@ -97,4 +97,5 @@ Implementations run as compiled code. Never evaluate learner-supplied code with 
 - **Embeddings Implement** has one lesson; the course outline marks the other seven as planned.
 - **Tokenization Implement** shows tested exercise solutions; learners cannot edit and run their own code.
 - **Positional Encoding Implement** has no separate pseudocode or time-and-space-complexity sections; learners choose between tested implementations rather than editing code.
-- **Modules 04–08** have an overview only: introduction, prerequisites and objectives.
+- **Self-Attention Implement**, like Positional Encoding, has learners choose between tested implementations rather than edit code; cost is covered in the last lesson, not per lesson.
+- **Modules 05–08** have an overview only: introduction, prerequisites and objectives.
