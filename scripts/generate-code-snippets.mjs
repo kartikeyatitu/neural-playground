@@ -63,6 +63,28 @@ const COURSES = [
       },
     ],
   },
+  {
+    output: "content/implement/self-attention/code-snippets.generated.ts",
+    regions: [
+      "lib/attention/types.ts",
+      "lib/attention/errors.ts",
+      "lib/attention/matrix.ts",
+      "lib/attention/projection.ts",
+      "lib/attention/scores.ts",
+      "lib/attention/softmax.ts",
+      "lib/attention/masks.ts",
+      "lib/attention/aggregation.ts",
+      "lib/attention/scaled-dot-product.ts",
+      "lib/attention/self-attention.ts",
+      "lib/attention/complexity.ts",
+      "lib/attention-course/candidates.ts",
+    ],
+    functions: [
+      { file: "lib/attention/validate.ts", names: ["assertMatrixShape", "assertMatrix", "assertVector", "assertSequenceLength", "assertDimension", "assertEntries", "assertScale"] },
+      { file: "lib/attention/masks.ts", names: ["assertMask"] },
+      { file: "lib/embeddings/vector-math.ts", names: ["vectorTimesMatrix"] },
+    ],
+  },
 ];
 
 for (const course of COURSES) {
