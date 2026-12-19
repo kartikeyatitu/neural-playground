@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { ContributionsFigure, MaskFigure, MatMulFigure, ProjectionFigure, SoftmaxFigure, TensorFigure } from "@/components/attention/AttentionFigures";
+import { AttentionMap } from "@/components/attention/AttentionMap";
+import { TokenFocus } from "@/components/attention/TokenFocus";
 import { KnowledgeCheck } from "@/components/implement/shared/KnowledgeCheck";
 import { isHrefAvailable } from "@/content/module-registry";
 import type { LessonBlock as LessonBlockData } from "@/content/lessons/types";
@@ -191,5 +194,92 @@ export function LessonBlock({ block, id }: LessonBlockProps) {
           <KnowledgeCheck questions={block.questions} />
         </section>
       );
+    case "tensor":
+      return <TensorFigure id={id} caption={block.caption} tensor={block.tensor} {...(block.note ? { note: block.note } : {})} />;
+
+    case "projection":
+      return (
+        <ProjectionFigure
+          id={id}
+          caption={block.caption}
+          input={block.input}
+          branches={block.branches}
+          {...(block.note ? { note: block.note } : {})}
+        />
+      );
+
+    case "matmul":
+      return (
+        <MatMulFigure
+          id={id}
+          caption={block.caption}
+          left={block.left}
+          right={block.right}
+          result={block.result}
+          row={block.row}
+          column={block.column}
+          working={block.working}
+          {...(block.note ? { note: block.note } : {})}
+        />
+      );
+
+    case "softmax":
+      return (
+        <SoftmaxFigure
+          id={id}
+          caption={block.caption}
+          labels={block.labels}
+          scores={block.scores}
+          max={block.max}
+          shifted={block.shifted}
+          exponentials={block.exponentials}
+          total={block.total}
+          weights={block.weights}
+          {...(block.note ? { note: block.note } : {})}
+        />
+      );
+
+    case "contributions":
+      return (
+        <ContributionsFigure
+          id={id}
+          caption={block.caption}
+          query={block.query}
+          keys={block.keys}
+          weights={block.weights}
+          values={block.values}
+          contributions={block.contributions}
+          output={block.output}
+          {...(block.note ? { note: block.note } : {})}
+        />
+      );
+
+    case "mask":
+      return (
+        <MaskFigure
+          id={id}
+          caption={block.caption}
+          rowLabels={block.rowLabels}
+          columnLabels={block.columnLabels}
+          allowed={block.allowed}
+          {...(block.note ? { note: block.note } : {})}
+        />
+      );
+
+    case "attention":
+      return (
+        <AttentionMap
+          id={id}
+          caption={block.caption}
+          rowLabels={block.rowLabels}
+          columnLabels={block.columnLabels}
+          weights={block.weights}
+          {...(block.allowed ? { allowed: block.allowed } : {})}
+          {...(block.note ? { note: block.note } : {})}
+        />
+      );
+
+    case "tokenFocus":
+      return <TokenFocus caption={block.caption} variants={block.variants} note={block.note} />;
   }
 }

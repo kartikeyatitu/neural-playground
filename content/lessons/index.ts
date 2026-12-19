@@ -5,6 +5,7 @@
 import type { ModuleId } from "../modules";
 import { embeddingsLesson } from "./embeddings";
 import { positionalEncodingLesson } from "./positional-encoding";
+import { selfAttentionLesson } from "./self-attention";
 import { tokenizationLesson } from "./tokenization";
 import type { Lesson, LessonBlock, PipelineOutput, TokenPiece } from "./types";
 
@@ -12,6 +13,7 @@ const LESSONS: Partial<Record<ModuleId, Lesson>> = {
   tokenization: tokenizationLesson,
   embeddings: embeddingsLesson,
   "positional-encoding": positionalEncodingLesson,
+  "self-attention": selfAttentionLesson,
 };
 
 export function getLesson(id: ModuleId): Lesson | undefined {
@@ -76,6 +78,20 @@ function blockText(block: LessonBlock): string[] {
     case "check":
       // Questions and options are read before answering; explanations appear only afterwards.
       return block.questions.flatMap((q) => [q.question, ...q.options]);
+    // Matrix-like figures: numbers are glanced at; captions, names and notes are read.
+    case "tensor":
+      return [block.caption, block.note ?? "", block.tensor.name];
+    case "projection":
+      return [block.caption, block.note ?? "", block.input.name, ...block.branches.flatMap((b) => [b.weight.name, b.output.name])];
+    case "matmul":
+      return [block.caption, block.note ?? "", block.working];
+    case "softmax":
+    case "contributions":
+    case "mask":
+    case "attention":
+      return [block.caption, block.note ?? ""];
+    case "tokenFocus":
+      return [block.caption, block.note, ...block.variants.flatMap((variant) => [variant.label, ...variant.tokens])];
   }
 }
 

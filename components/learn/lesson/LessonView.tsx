@@ -1,6 +1,6 @@
 import { LearningObjectives } from "@/components/learn/LearningObjectives";
 import { estimateReadingMinutes } from "@/content/lessons";
-import type { Lesson } from "@/content/lessons/types";
+import type { Lesson, LessonChapter, LessonSection as LessonSectionData } from "@/content/lessons/types";
 import { ModuleNextSteps } from "@/components/learn/ModuleNextSteps";
 import { Prerequisites } from "@/components/learn/Prerequisites";
 import type { LearningModule } from "@/content/modules";
@@ -15,6 +15,16 @@ interface LessonViewProps {
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
+/** The chapter a section belongs to, if the lesson has chapters. */
+function chapterOf(lesson: Lesson, sectionId: string): LessonChapter | undefined {
+  return lesson.chapters?.find((chapter) => chapter.sectionIds.includes(sectionId));
+}
+
+/** “Chapter 2 · Attention mathematics” */
+function chapterTitle(lesson: Lesson, chapter: LessonChapter): string {
+  return `Chapter ${(lesson.chapters?.indexOf(chapter) ?? 0) + 1} · ${chapter.title}`;
+}
+
 /**
  * The Learn experience for any module with a written lesson:
  * introduction → objectives → numbered sections → summary → what's next.
@@ -26,13 +36,32 @@ export function LessonView({ learningModule, lesson }: LessonViewProps) {
   const tocItems: TocItem[] = [
     { id: "introduction", label: "Introduction" },
     { id: "objectives", label: "Learning objectives" },
-    ...lesson.sections.map((section, index) => ({
-      id: section.id,
-      label: section.title,
-      number: pad(index + 1),
-    })),
+    ...lesson.sections.map((section, index) => {
+      const chapter = chapterOf(lesson, section.id);
+      return {
+        id: section.id,
+        label: section.title,
+        number: pad(index + 1),
+        ...(chapter ? { chapter: chapterTitle(lesson, chapter) } : {}),
+      };
+    }),
     { id: "summary", label: "Summary" },
   ];
+
+  const renderSection = (section: LessonSectionData, index: number, level: 2 | 3) => (
+    <LessonSection
+      key={section.id}
+      id={section.id}
+      title={section.title}
+      number={pad(index + 1)}
+      level={level}
+      {...(section.objective ? { objective: section.objective } : {})}
+    >
+      {section.blocks.map((block, blockIndex) => (
+        <LessonBlock key={blockIndex} block={block} id={`${section.id}-${blockIndex}`} />
+      ))}
+    </LessonSection>
+  );
 
   return (
     <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_13rem] xl:gap-10">
@@ -51,19 +80,30 @@ export function LessonView({ learningModule, lesson }: LessonViewProps) {
 
         <LearningObjectives objectives={learningModule.objectives} />
 
-        {lesson.sections.map((section, index) => (
-          <LessonSection
-            key={section.id}
-            id={section.id}
-            title={section.title}
-            number={pad(index + 1)}
-            {...(section.objective ? { objective: section.objective } : {})}
-          >
-            {section.blocks.map((block, blockIndex) => (
-              <LessonBlock key={blockIndex} block={block} id={`${section.id}-${blockIndex}`} />
-            ))}
-          </LessonSection>
-        ))}
+        {lesson.chapters
+          ? lesson.chapters.map((chapter, chapterIndex) => (
+              <section
+                key={chapter.title}
+                id={`chapter-${chapterIndex + 1}`}
+                aria-labelledby={`chapter-${chapterIndex + 1}-heading`}
+                className="flex scroll-mt-24 flex-col gap-12"
+              >
+                <h2
+                  id={`chapter-${chapterIndex + 1}-heading`}
+                  className="flex flex-col gap-1 border-b border-line pb-3 text-2xl font-semibold tracking-tight text-fg sm:text-3xl"
+                >
+                  <span className="font-mono text-xs font-normal tracking-wider text-blue-300 uppercase">Chapter {chapterIndex + 1}</span>
+                  <span className="sr-only">: </span>
+                  {chapter.title}
+                </h2>
+                {chapter.sectionIds.map((sectionId) => {
+                  const index = lesson.sections.findIndex((section) => section.id === sectionId);
+                  const section = lesson.sections[index];
+                  return section ? renderSection(section, index, 3) : null;
+                })}
+              </section>
+            ))
+          : lesson.sections.map((section, index) => renderSection(section, index, 2))}
 
         <LessonSection id="summary" title="Summary">
           <ul className="flex flex-col gap-3 rounded-2xl bg-surface p-6">

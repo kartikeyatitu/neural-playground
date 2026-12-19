@@ -27,6 +27,15 @@ describe.each(getAllLessons().map((lesson): [string, Lesson] => [lesson.moduleId
       }
     });
 
+    it("puts every section in exactly one chapter, in order, when it has chapters", () => {
+      if (!lesson.chapters) return;
+      expect(lesson.chapters.flatMap((chapter) => chapter.sectionIds)).toEqual(lesson.sections.map((section) => section.id));
+      for (const chapter of lesson.chapters) {
+        expect(chapter.title.trim()).not.toBe("");
+        expect(chapter.sectionIds.length).toBeGreaterThan(0);
+      }
+    });
+
     it("has a summary and no empty sections", () => {
       expect(lesson.summary.length).toBeGreaterThan(0);
       for (const section of lesson.sections) expect(section.blocks.length).toBeGreaterThan(0);
@@ -92,6 +101,68 @@ describe.each(getAllLessons().map((lesson): [string, Lesson] => [lesson.moduleId
             expect(q.explanation.trim()).not.toBe("");
           }
         }
+        const tensors =
+          block.type === "tensor"
+            ? [block.tensor]
+            : block.type === "projection"
+              ? [block.input, ...block.branches.flatMap((b) => [b.weight, b.output])]
+              : block.type === "matmul"
+                ? [block.left, block.right, block.result]
+                : [];
+        for (const t of tensors) {
+          expect(t.rowLabels, `tensor ${t.name} rows`).toHaveLength(t.values.length);
+          for (const row of t.values) expect(row, `tensor ${t.name} columns`).toHaveLength(t.columnLabels.length);
+          // −∞ is allowed (a masked score); NaN and +∞ never are.
+          expect(t.values.flat().every((v) => Number.isFinite(v) || v === -Infinity), `tensor ${t.name} values`).toBe(true);
+        }
+        if (block.type === "projection") {
+          for (const b of block.branches) {
+            expect(b.weight.values, `${b.weight.name} has one row per input column`).toHaveLength(block.input.columnLabels.length);
+            expect(b.output.values).toHaveLength(block.input.values.length);
+          }
+        }
+        if (block.type === "matmul") {
+          expect(block.left.columnLabels.length, block.caption).toBe(block.right.values.length);
+          expect(block.result.values).toHaveLength(block.left.values.length);
+          expect(block.row).toBeLessThan(block.result.values.length);
+          expect(block.column).toBeLessThan(block.result.columnLabels.length);
+        }
+        if (block.type === "softmax") {
+          for (const values of [block.scores, block.shifted, block.exponentials, block.weights]) expect(values).toHaveLength(block.labels.length);
+          expect(block.weights.reduce((s, w) => s + w, 0)).toBeCloseTo(1, 12);
+        }
+        if (block.type === "contributions") {
+          expect(block.weights).toHaveLength(block.keys.length);
+          expect(block.contributions).toHaveLength(block.keys.length);
+          block.output.forEach((value, c) => {
+            expect(block.contributions.reduce((s, row) => s + (row[c] ?? Number.NaN), 0)).toBeCloseTo(value, 12);
+          });
+        }
+        if (block.type === "mask" || block.type === "attention") {
+          const grid = block.type === "mask" ? block.allowed : block.weights;
+          expect(grid).toHaveLength(block.rowLabels.length);
+          for (const row of grid) expect(row).toHaveLength(block.columnLabels.length);
+        }
+        if (block.type === "attention") {
+          block.weights.forEach((row, i) => {
+            const total = row.reduce((s, w) => s + w, 0);
+            // Each row is a distribution, or all zero when every key is blocked.
+            const fullyMasked = block.allowed?.[i]?.every((ok) => !ok) ?? false;
+            expect(total).toBeCloseTo(fullyMasked ? 0 : 1, 12);
+            row.forEach((w, j) => {
+              expect(w).toBeGreaterThanOrEqual(0);
+              if (block.allowed?.[i]?.[j] === false) expect(w).toBe(0);
+            });
+          });
+        }
+        if (block.type === "tokenFocus") {
+          expect(block.note).toMatch(/[Ii]llustrative/);
+          for (const variant of block.variants) {
+            expect(variant.weights).toHaveLength(variant.tokens.length);
+            expect(variant.focus).toBeLessThan(variant.tokens.length);
+            expect(variant.weights.reduce((s, w) => s + w, 0)).toBeCloseTo(1, 12);
+          }
+        }
         if (block.type === "flow") {
           // A flow alternates data and the step that transforms it: text → tokenizer → IDs → …
           expect(block.steps.length).toBeGreaterThan(1);
@@ -122,8 +193,8 @@ describe.each(getAllLessons().map((lesson): [string, Lesson] => [lesson.moduleId
 );
 
 describe("lesson registry", () => {
-  it("has Tokenization, Embeddings and Positional Encoding lessons and none for modules not yet written", () => {
-    const written = ["tokenization", "embeddings", "positional-encoding"] as const;
+  it("has Tokenization, Embeddings, Positional Encoding and Self-Attention lessons and none for modules not yet written", () => {
+    const written = ["tokenization", "embeddings", "positional-encoding", "self-attention"] as const;
     for (const id of written) expect(getLesson(id)?.moduleId).toBe(id);
     for (const id of MODULE_IDS.filter((id) => !written.some((w) => w === id))) {
       expect(getLesson(id)).toBeUndefined();

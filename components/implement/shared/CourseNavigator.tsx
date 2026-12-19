@@ -8,8 +8,21 @@ export interface CourseLesson {
   number: number;
   title: string;
   summary: string;
+  /** Optional chapter title; consecutive lessons with the same chapter are listed under it. */
+  chapter?: string;
   /** The lesson, rendered on the server. */
   body: ReactNode;
+}
+
+/** Consecutive lessons grouped by chapter; a lesson without a chapter is a group of its own. */
+function groupByChapter(lessons: readonly CourseLesson[]): { chapter: string | undefined; lessons: CourseLesson[] }[] {
+  const groups: { chapter: string | undefined; lessons: CourseLesson[] }[] = [];
+  for (const lesson of lessons) {
+    const last = groups[groups.length - 1];
+    if (last && lesson.chapter !== undefined && last.chapter === lesson.chapter) last.lessons.push(lesson);
+    else groups.push({ chapter: lesson.chapter, lessons: [lesson] });
+  }
+  return groups;
 }
 
 // The selected lesson lives in the URL hash (#bpe-training), so lessons can be linked and
@@ -46,6 +59,40 @@ export function CourseNavigator({ lessons }: { lessons: readonly CourseLesson[] 
   }, [index]);
 
   if (!current) return null;
+  const hasChapters = lessons.some((lesson) => lesson.chapter !== undefined);
+  const option = (lesson: CourseLesson) => (
+    <option key={lesson.id} value={lesson.id}>
+      {pad(lesson.number)} · {lesson.title}
+      {done(lesson.id) ? " ✓" : ""}
+    </option>
+  );
+  const item = (lesson: CourseLesson) => {
+    const selected = lesson.id === current.id;
+    return (
+      <li key={lesson.id}>
+        <a
+          href={`#${lesson.id}`}
+          aria-current={selected ? "step" : undefined}
+          className={`flex gap-2.5 rounded-lg px-2.5 py-2 focus-visible:outline-2 focus-visible:outline-accent ${
+            selected ? "bg-accent/10 text-fg" : "text-muted hover:bg-surface hover:text-fg"
+          }`}
+        >
+          <span className={`font-mono text-xs leading-5 ${selected ? "text-blue-300" : ""}`}>{pad(lesson.number)}</span>
+          <span className="flex flex-col">
+            <span className="text-sm leading-5 font-medium">
+              {lesson.title}
+              {done(lesson.id) && (
+                <span className="ml-1.5 text-emerald-300">
+                  ✓<span className="sr-only"> (completed)</span>
+                </span>
+              )}
+            </span>
+            <span className="text-xs leading-5 text-muted">{lesson.summary}</span>
+          </span>
+        </a>
+      </li>
+    );
+  };
 
   return (
     <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)] lg:items-start">
@@ -59,42 +106,32 @@ export function CourseNavigator({ lessons }: { lessons: readonly CourseLesson[] 
             }}
             className="rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-fg focus-visible:outline-2 focus-visible:outline-accent"
           >
-            {lessons.map((lesson) => (
-              <option key={lesson.id} value={lesson.id}>
-                {pad(lesson.number)} · {lesson.title}
-                {done(lesson.id) ? " ✓" : ""}
-              </option>
-            ))}
+            {hasChapters
+              ? groupByChapter(lessons).map((group) =>
+                  group.chapter === undefined ? (
+                    group.lessons.map(option)
+                  ) : (
+                    <optgroup key={group.chapter} label={group.chapter}>
+                      {group.lessons.map(option)}
+                    </optgroup>
+                  ),
+                )
+              : lessons.map(option)}
           </select>
         </label>
         <ol className="hidden max-h-[calc(100vh-7rem)] flex-col gap-0.5 overflow-y-auto pr-1 lg:flex">
-          {lessons.map((lesson) => {
-            const selected = lesson.id === current.id;
-            return (
-              <li key={lesson.id}>
-                <a
-                  href={`#${lesson.id}`}
-                  aria-current={selected ? "step" : undefined}
-                  className={`flex gap-2.5 rounded-lg px-2.5 py-2 focus-visible:outline-2 focus-visible:outline-accent ${
-                    selected ? "bg-accent/10 text-fg" : "text-muted hover:bg-surface hover:text-fg"
-                  }`}
-                >
-                  <span className={`font-mono text-xs leading-5 ${selected ? "text-blue-300" : ""}`}>{pad(lesson.number)}</span>
-                  <span className="flex flex-col">
-                    <span className="text-sm leading-5 font-medium">
-                      {lesson.title}
-                      {done(lesson.id) && (
-                        <span className="ml-1.5 text-emerald-300">
-                          ✓<span className="sr-only"> (completed)</span>
-                        </span>
-                      )}
-                    </span>
-                    <span className="text-xs leading-5 text-muted">{lesson.summary}</span>
-                  </span>
-                </a>
-              </li>
-            );
-          })}
+          {hasChapters
+            ? groupByChapter(lessons).map((group) =>
+                group.chapter === undefined ? (
+                  group.lessons.map(item)
+                ) : (
+                  <li key={group.chapter} className="flex flex-col gap-0.5 pt-3">
+                    <p className="px-2.5 pb-1 text-xs font-medium tracking-wide text-fg">{group.chapter}</p>
+                    <ol className="flex flex-col gap-0.5">{group.lessons.map(item)}</ol>
+                  </li>
+                ),
+              )
+            : lessons.map(item)}
         </ol>
       </nav>
 

@@ -154,7 +154,109 @@ export type LessonBlock =
       /** Multiple-choice knowledge check; answers are explained after the reader checks. */
       type: "check";
       questions: readonly QuizQuestion[];
+    }
+  | {
+      /** One named matrix with its shape, e.g. “Q [3 × 4]”. −Infinity is shown as −∞ (a masked score). */
+      type: "tensor";
+      caption: string;
+      tensor: TensorData;
+      note?: string;
+    }
+  | {
+      /** One input X projected by several learned matrices (Wq, Wk, Wv), each on its own labelled lane. */
+      type: "projection";
+      caption: string;
+      input: TensorData;
+      branches: readonly { role: "query" | "key" | "value"; weight: TensorData; output: TensorData }[];
+      note?: string;
+    }
+  | {
+      /** left · right = result, with one row of `left`, one column of `right` and their result cell highlighted. */
+      type: "matmul";
+      caption: string;
+      left: TensorData;
+      right: TensorData;
+      result: TensorData;
+      row: number;
+      column: number;
+      /** The highlighted cell's arithmetic, e.g. "1·2 + 1·0 + … = 4". */
+      working: string;
+      note?: string;
+    }
+  | {
+      /** Softmax of one row, step by step: scores, minus the max, exponentials, their total, weights. */
+      type: "softmax";
+      caption: string;
+      labels: readonly string[];
+      scores: readonly number[];
+      max: number;
+      shifted: readonly number[];
+      exponentials: readonly number[];
+      total: number;
+      weights: readonly number[];
+      note?: string;
+    }
+  | {
+      /** One query's output as a weighted sum: wⱼ · vⱼ for each key, then their sum. */
+      type: "contributions";
+      caption: string;
+      query: string;
+      keys: readonly string[];
+      weights: readonly number[];
+      values: readonly (readonly number[])[];
+      contributions: readonly (readonly number[])[];
+      output: readonly number[];
+      note?: string;
+    }
+  | {
+      /** Which keys each query may attend to: ✓ allowed, ✗ blocked. */
+      type: "mask";
+      caption: string;
+      rowLabels: readonly string[];
+      columnLabels: readonly string[];
+      allowed: readonly (readonly boolean[])[];
+      note?: string;
+    }
+  | {
+      /**
+       * Attention weights as a heatmap with token labels on both axes. The reader picks a query row
+       * and sees its distribution over the keys. Blocked cells (allowed = false) are marked ✗.
+       */
+      type: "attention";
+      caption: string;
+      rowLabels: readonly string[];
+      columnLabels: readonly string[];
+      weights: readonly (readonly number[])[];
+      allowed?: readonly (readonly boolean[])[];
+      note?: string;
+    }
+  | {
+      /**
+       * Hand-made attention from one focus token over a sentence, in several variants the reader can
+       * switch between. Always illustrative, never trained weights; the note must say so.
+       */
+      type: "tokenFocus";
+      caption: string;
+      variants: readonly { label: string; tokens: readonly string[]; focus: number; weights: readonly number[] }[];
+      note: string;
     };
+
+/** A matrix as displayed: name, row and column labels, values; −Infinity marks a masked entry. */
+export interface TensorData {
+  /** Short name shown with the shape, e.g. "Q" or "S × ½". */
+  name: string;
+  rowLabels: readonly string[];
+  columnLabels: readonly string[];
+  values: readonly (readonly number[])[];
+  /** Decimal places; default 2. */
+  digits?: number;
+}
+
+/** A group of consecutive sections shown under one heading and in the table of contents. */
+export interface LessonChapter {
+  title: string;
+  sectionIds: readonly string[];
+}
 
 export interface LessonSection {
   /** URL fragment and anchor target, e.g. "vocabulary" → #vocabulary. */
@@ -168,6 +270,11 @@ export interface LessonSection {
 export interface Lesson {
   moduleId: ModuleId;
   sections: readonly LessonSection[];
+  /**
+   * Optional chapters: every section in exactly one chapter, in order. Lessons without chapters
+   * render their sections as one flat list.
+   */
+  chapters?: readonly LessonChapter[];
   /** Key takeaways shown at the end of the lesson. */
   summary: readonly string[];
 }
