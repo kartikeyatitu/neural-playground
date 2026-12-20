@@ -20,7 +20,10 @@ Rules:
 
 - Never repeat a module's title or description elsewhere; read it from `learningModules`.
 - When a module gains an experience, change its `availability` and register the component
-  in that experience's page (`app/(workspace)/learn/[moduleId]/<experience>/page.tsx`).
+  in that experience's page in the module's own route folder (`app/(workspace)/learn/<id>/`;
+  every V1 module has one). The generic `[moduleId]` routes then serve no module and prerender a
+  reserved placeholder (`genericRouteModuleIds()`), because Cache Components needs at least one
+  parameter.
   A test fails if `availability.learn` disagrees with the lesson registry.
 - Use coming-soon messages only for experiences whose `availability` is not set.
 
@@ -50,8 +53,10 @@ symbol defined), `matrix` (with optional highlighted lookup), `vectors` (2D diag
 and angles), `heatmap` (diverging colour grid with its values in a table), `series` (line chart
 with its values in a table), `check` (multiple-choice knowledge check), the attention figures
 (`tensor`, `projection`, `matmul`, `softmax`, `contributions`, `mask`, `attention`, `tokenFocus`)
-and `multiHead` (one of the Multi-Head Attention figures, typed in
-`content/multi-head-attention/figure-types.ts`). Sections may state an `objective`. Compute worked numbers from example data
+`multiHead` (one of the Multi-Head Attention figures, typed in
+`content/multi-head-attention/figure-types.ts`) and `llm` (one of the eight figure kinds shared by
+Modules 06–08 — stages, vectors, curves, diagram, masks, distribution, generation, bars — typed in
+`content/llm/figure-types.ts` and lazy-loaded). Sections may state an `objective`. Compute worked numbers from example data
 rather than typing them, and label all illustrative values.
 
 ## Visual-first learning standard (from Module 05)
@@ -150,9 +155,14 @@ Implementations run as compiled code. Never evaluate learner-supplied code with 
 | 03 Positional Encoding | Lesson (14 sections, with knowledge checks) | Available (6 explorers: order, sinusoidal matrix, frequencies, learned table, RoPE, compare) | Available (introduction and 10 lessons) |
 | 04 Self-Attention | Lesson (15 sections in 5 chapters, with knowledge checks) | Available (6 explorers: projections, scores, scaling and softmax, heatmap and output, masks, pipeline) | Available (introduction and 15 lessons in 5 chapters) |
 | 05 Multi-Head Attention | Lesson (14 sections in 4 chapters, 25 visualizations, knowledge check in every section) | Available (6 explorers: configuration and shapes, projections and splitting, one head, comparing heads, concatenation and Wᴼ, complete layer) | Available (introduction and 12 lessons in 5 chapters, with code traces) |
-| 06 Transformer Blocks | Overview | Upcoming | Upcoming |
-| 07 Transformer Architectures | Overview | Upcoming | Upcoming |
-| 08 LLM Inference | Overview | Upcoming | Upcoming |
+| 06 Transformer Blocks | Lesson (14 sections in 4 chapters, 22 visualizations, knowledge checks) | Available (6 explorers: activations, FFN and SwiGLU, residuals, LayerNorm and RMSNorm, Pre-LN versus Post-LN, stacks and costs) | Available (introduction and 12 lessons in 5 chapters, with code traces) |
+| 07 Transformer Architectures | Lesson (12 sections in 4 chapters, 15 visualizations, knowledge checks) | Available (6 explorers: families, masks, cross-attention, encoder-only, decoder-only, encoder–decoder) | Available (introduction and 10 lessons in 4 chapters, with code traces) |
+| 08 LLM Inference | Lesson (15 sections in 4 chapters, 22 visualizations, knowledge checks) | Available (7 explorers: softmax and temperature, greedy versus sampling, top-k and top-p, repetition penalty, generation loop, KV cache, cost, memory and latency) | Available (introduction and 12 lessons in 4 chapters, with code traces) |
+
+Modules 06–08 are on branch `feature/complete-llm-fundamentals` (not yet merged). Their Implement
+courses share one layout (`TracedLessonContent`, `TracedLesson`) and one structural test suite
+(`describeTracedCourse`). Modules 07–08 run one seeded, untrained model, labelled synthetic
+everywhere it appears.
 
 ### Gaps against this standard
 
@@ -163,7 +173,11 @@ Implementations run as compiled code. Never evaluate learner-supplied code with 
 - **Tokenization Implement** shows tested exercise solutions; learners cannot edit and run their own code.
 - **Positional Encoding Implement** has no separate pseudocode or time-and-space-complexity sections; learners choose between tested implementations rather than editing code.
 - **Self-Attention Implement**, like Positional Encoding, has learners choose between tested implementations rather than edit code; cost is covered in the last lesson, not per lesson.
-- **Multi-Head Attention** is on branch `feature/multi-head-attention`, not yet merged. Like the earlier
-  courses, its Implement lessons let learners choose between tested implementations rather than edit code.
+- **Multi-Head Attention and Modules 06–08**, like the earlier courses, let learners choose between
+  tested implementations rather than edit code.
 - **Modules 01–04 Learn** predate the visual-first standard; see `docs/visual-gap-audit.md`.
-- **Modules 06–08** have an overview only: introduction, prerequisites and objectives.
+- **Modules 07–08** run a synthetic, untrained model: generated words are meaningless, and greedy
+  decoding loops quickly. Cost and latency figures are estimates (large matrix products only;
+  an illustrative timing model).
+- **The shared `series` chart** renders SVG text below the 9 px audit floor at 390 px (pre-existing,
+  Modules 01–05); Modules 06–08 use the `curves` figure instead.
