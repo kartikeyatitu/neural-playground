@@ -7,6 +7,8 @@ interface NumberFieldProps {
   value: number;
   /** Receives every keystroke; the reducer ignores text that is not yet a valid number. */
   onInput: (raw: string) => void;
+  /** Decimals shown when not editing (default 2; 0 for whole numbers). */
+  digits?: number;
 }
 
 /**
@@ -14,7 +16,7 @@ interface NumberFieldProps {
  * can be typed on the way to "-0.5"); once focus leaves, it shows the stored value again.
  * No effects needed: the draft exists only during editing.
  */
-export function NumberField({ label, value, onInput }: NumberFieldProps) {
+export function NumberField({ label, value, onInput, digits = 2 }: NumberFieldProps) {
   const [draft, setDraft] = useState<string | null>(null);
 
   return (
@@ -24,8 +26,8 @@ export function NumberField({ label, value, onInput }: NumberFieldProps) {
       autoComplete="off"
       spellCheck={false}
       aria-label={label}
-      value={showsDraft(draft, value) ? draft : formatNumber(value)}
-      onFocus={() => setDraft(formatNumber(value))}
+      value={showsDraft(draft, value) ? draft : formatNumber(value, digits)}
+      onFocus={() => setDraft(formatNumber(value, digits))}
       onChange={(event) => {
         setDraft(event.target.value);
         onInput(event.target.value);

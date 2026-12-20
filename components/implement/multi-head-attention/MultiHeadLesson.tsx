@@ -9,7 +9,7 @@ import type { MultiHeadLessonContent } from "@/content/implement/multi-head-atte
 import { isHrefAvailable } from "@/content/module-registry";
 import { MULTI_HEAD_EXERCISES } from "@/lib/multi-head-course/registry";
 import { CandidateExercise } from "./CandidateExercise";
-import { CodeTrace } from "./CodeTrace";
+import { CodeTrace } from "@/components/implement/shared/CodeTrace";
 import { LayerDiagram } from "./LayerDiagram";
 import { LessonRunner } from "./LessonRunner";
 import { ReferenceTests } from "./ReferenceTests";

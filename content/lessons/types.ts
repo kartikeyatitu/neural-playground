@@ -5,6 +5,7 @@
  * Inline text in any string field may contain `backtick` spans, which render as code.
  */
 import type { QuizQuestion } from "../implement/types";
+import type { LlmFigure } from "../llm/figure-types";
 import type { MultiHeadFigure } from "../multi-head-attention/figure-types";
 import type { ModuleId } from "../modules";
 
@@ -245,6 +246,11 @@ export type LessonBlock =
       /** A Multi-Head Attention figure (components/multi-head): data computed by lib/attention, drawn by the figure. */
       type: "multiHead";
       figure: MultiHeadFigure;
+    }
+  | {
+      /** A figure of Modules 06–08 (components/llm): data computed by the module libraries, drawn by the figure. */
+      type: "llm";
+      figure: LlmFigure;
     };
 
 /** A matrix as displayed: name, row and column labels, values; −Infinity marks a masked entry. */

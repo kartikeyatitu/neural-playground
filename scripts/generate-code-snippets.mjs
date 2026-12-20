@@ -102,6 +102,31 @@ const COURSES = [
       { file: "lib/positional/rope.ts", names: ["applyRoPE"] },
     ],
   },
+  {
+    output: "content/implement/transformer-blocks/code-snippets.generated.ts",
+    regions: [
+      "lib/transformer/activations.ts",
+      "lib/transformer/layers.ts",
+      "lib/transformer/block.ts",
+      "lib/transformer/cost.ts",
+      "lib/attention/projection.ts",
+      "lib/transformer-course/candidates.ts",
+    ],
+    functions: [{ file: "lib/attention/validate.ts", names: ["assertMatrix", "assertDimension"] }],
+  },
+  {
+    output: "content/implement/transformer-architectures/code-snippets.generated.ts",
+    regions: ["lib/architectures/architectures.ts", "lib/architectures/cost.ts", "lib/architectures-course/candidates.ts"],
+    functions: [
+      { file: "lib/attention/masks.ts", names: ["createCausalMask", "createPaddingMask", "combineMasks"] },
+      { file: "lib/transformer/block.ts", names: ["applyNorm"] },
+    ],
+  },
+  {
+    output: "content/implement/llm-inference/code-snippets.generated.ts",
+    regions: ["lib/inference/sampling.ts", "lib/inference/kv-cache.ts", "lib/inference/generate.ts", "lib/inference/cost.ts", "lib/transformer/random.ts", "lib/inference-course/candidates.ts"],
+    functions: [{ file: "lib/attention/softmax.ts", names: ["softmax"] }],
+  },
 ];
 
 for (const course of COURSES) {

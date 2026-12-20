@@ -96,8 +96,20 @@ describe("getExperienceStatus", () => {
     expect(getExperienceStatus("multi-head-attention", "implement")).toBe("available");
   });
 
+  it("reports all three Transformer Blocks experiences as available", () => {
+    for (const experience of ["learn", "experiment", "implement"] as const) expect(getExperienceStatus("transformer-blocks", experience)).toBe("available");
+  });
+
+  it("reports all three Transformer Architectures experiences as available", () => {
+    for (const experience of ["learn", "experiment", "implement"] as const) expect(getExperienceStatus("transformer-architectures", experience)).toBe("available");
+  });
+
+  it("reports all three LLM Inference experiences as available", () => {
+    for (const experience of ["learn", "experiment", "implement"] as const) expect(getExperienceStatus("llm-inference", experience)).toBe("available");
+  });
+
   it("reports an overview, not a full lesson, for modules without one", () => {
-    const started = ["tokenization", "embeddings", "positional-encoding", "self-attention", "multi-head-attention"];
+    const started = ["tokenization", "embeddings", "positional-encoding", "self-attention", "multi-head-attention", "transformer-blocks", "transformer-architectures", "llm-inference"];
     for (const id of MODULE_IDS.filter((id) => !started.includes(id))) {
       expect(getExperienceStatus(id, "learn")).toBe("overview");
       expect(getExperienceStatus(id, "experiment")).toBe("upcoming");

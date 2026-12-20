@@ -7,7 +7,10 @@ import { embeddingsLesson } from "./embeddings";
 import { multiHeadAttentionLesson } from "./multi-head-attention";
 import { positionalEncodingLesson } from "./positional-encoding";
 import { selfAttentionLesson } from "./self-attention";
+import { transformerArchitecturesLesson } from "./transformer-architectures";
+import { llmInferenceLesson } from "./llm-inference";
 import { tokenizationLesson } from "./tokenization";
+import { transformerBlocksLesson } from "./transformer-blocks";
 import type { Lesson, LessonBlock, PipelineOutput, TokenPiece } from "./types";
 
 const LESSONS: Partial<Record<ModuleId, Lesson>> = {
@@ -16,6 +19,9 @@ const LESSONS: Partial<Record<ModuleId, Lesson>> = {
   "positional-encoding": positionalEncodingLesson,
   "self-attention": selfAttentionLesson,
   "multi-head-attention": multiHeadAttentionLesson,
+  "transformer-blocks": transformerBlocksLesson,
+  "transformer-architectures": transformerArchitecturesLesson,
+  "llm-inference": llmInferenceLesson,
 };
 
 export function getLesson(id: ModuleId): Lesson | undefined {
@@ -95,6 +101,7 @@ function blockText(block: LessonBlock): string[] {
     case "tokenFocus":
       return [block.caption, block.note, ...block.variants.flatMap((variant) => [variant.label, ...variant.tokens])];
     case "multiHead":
+    case "llm":
       // Figures: the caption and note are read; numbers and labels are glanced at.
       return [block.figure.caption, block.figure.note ?? ""];
   }
