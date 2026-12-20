@@ -90,14 +90,14 @@ describe("getExperienceStatus", () => {
     expect(getExperienceStatus("self-attention", "implement")).toBe("available");
   });
 
-  it("keeps Multi-Head Attention as an overview until it is built", () => {
-    expect(getExperienceStatus("multi-head-attention", "learn")).toBe("overview");
-    expect(getExperienceStatus("multi-head-attention", "experiment")).toBe("upcoming");
-    expect(getExperienceStatus("multi-head-attention", "implement")).toBe("upcoming");
+  it("reports all three Multi-Head Attention experiences as available", () => {
+    expect(getExperienceStatus("multi-head-attention", "learn")).toBe("available");
+    expect(getExperienceStatus("multi-head-attention", "experiment")).toBe("available");
+    expect(getExperienceStatus("multi-head-attention", "implement")).toBe("available");
   });
 
   it("reports an overview, not a full lesson, for modules without one", () => {
-    const started = ["tokenization", "embeddings", "positional-encoding", "self-attention"];
+    const started = ["tokenization", "embeddings", "positional-encoding", "self-attention", "multi-head-attention"];
     for (const id of MODULE_IDS.filter((id) => !started.includes(id))) {
       expect(getExperienceStatus(id, "learn")).toBe("overview");
       expect(getExperienceStatus(id, "experiment")).toBe("upcoming");

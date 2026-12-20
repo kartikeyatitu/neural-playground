@@ -48,8 +48,59 @@ Lessons are typed data (`content/lessons/types.ts`) rendered by the shared `Less
 blocks: paragraph, list, callout, definitions, tokens, table, flow, pipeline, `formula` (every
 symbol defined), `matrix` (with optional highlighted lookup), `vectors` (2D diagram with arrows
 and angles), `heatmap` (diverging colour grid with its values in a table), `series` (line chart
-with its values in a table) and `check` (multiple-choice knowledge check). Sections may state an `objective`. Compute worked numbers from example data
+with its values in a table), `check` (multiple-choice knowledge check), the attention figures
+(`tensor`, `projection`, `matmul`, `softmax`, `contributions`, `mask`, `attention`, `tokenFocus`)
+and `multiHead` (one of the Multi-Head Attention figures, typed in
+`content/multi-head-attention/figure-types.ts`). Sections may state an `objective`. Compute worked numbers from example data
 rather than typing them, and label all illustrative values.
+
+## Visual-first learning standard (from Module 05)
+
+Every Learn lesson teaches through pictures first and prose second. A complete lesson meets all
+of these:
+
+- [ ] **Coverage.** Every section has at least one visualization, and the lesson has roughly 1.5
+      meaningful visualizations per section (Module 05: 24 across 14 sections). Formulas and plain
+      tables do not count; they accompany visualizations.
+- [ ] **Every visualization teaches one idea.** No decorative images, and no two figures showing
+      the same thing the same way. If a figure can be deleted without losing an idea, delete it.
+- [ ] **Readable notation.** Subscripts and superscripts are rendered (Qᵢ, dₖ, Wᴼ), not written as
+      `Q_i`; figure data uses `_x` / `^x`, which `MathText` renders, and code names stay in backticks.
+- [ ] **Computed, never typed.** Figure data comes from the module's tested library when the
+      lesson loads (Module 05: `content/multi-head-attention/lesson-figures.ts`). Components only
+      draw; any extra calculation lives in a tested pure helper, not in the component.
+- [ ] **Interaction where it adds understanding.** Token, head or variant selection, matrix
+      inspection (choose a cell, see its working), and play / pause / step / reset for processes
+      that unfold in steps (splitting, concatenation, rotation, pipelines). Static diagrams are
+      fine for architecture.
+- [ ] **One visual language.** The same colour always means the same thing within a module and
+      across modules: Q sky, K emerald, V violet (`ROLE_STYLE`); head 1 amber, head 2 pink
+      (`components/multi-head/palette.ts`); each tensor dimension has its own colour with a legend.
+      Colour is never the only cue: every coloured thing is also named in text.
+- [ ] **Accessible.** Real table headers for matrices, `aria-label`s on SVGs describing what they
+      show, `aria-pressed` toggle buttons, polite live regions announcing animation steps, visible
+      focus outlines, full keyboard operation.
+- [ ] **Reduced motion.** Transitions use Tailwind's `motion-safe:` variants, so they switch off
+      under `prefers-reduced-motion`; nothing plays automatically; playback still steps, more slowly.
+- [ ] **Responsive.** No page-level horizontal overflow at 390, 834 or 1440 px. Wide matrices scroll
+      inside a focusable region; diagrams reflow or use a viewBox that keeps text legible at 390 px.
+- [ ] **No overlap inside figures.** Page-level overflow checks miss matrices that overlap each other
+      inside a figure. Run `node scripts/check-figure-layout.mjs <page url> <chrome debugging port>`
+      against a production build: at 1440, 834 and 390 px it fails on overlapping matrices or diagrams,
+      elements escaping their figure (outside a scrolling region), tensor shapes wrapping inside their
+      brackets, and SVG text rendering below 9 px or above 20 px. Matrix components must never shrink
+      below their table width in a flex row (`shrink-0`, not `min-w-0`). The same script audits
+      Experiment panels with a third argument, e.g. `"main section[aria-labelledby]"`, and Implement
+      lessons with `"main figure"`. SVGs whose viewBox is small must cap their rendered width (for
+      example `max-width: 1.3 × viewBox width`) and keep a minimum width inside a scroll region, so
+      their text stays between 9 and 20 px at every screen width.
+- [ ] **Light on other pages.** Interactive figures are loaded with `next/dynamic` from a small
+      Client Component, so only the module that uses them downloads their code.
+- [ ] **Honest.** Illustrative weights are labelled as hand-chosen; learned behaviour (for example
+      what an attention head "does") is never presented as designed or guaranteed.
+
+A visual-gap audit of Modules 01–04 against this standard is in
+[`docs/visual-gap-audit.md`](visual-gap-audit.md). Their implementations have not been changed yet.
 
 ## Experiment: explore interactively
 
@@ -60,6 +111,12 @@ rather than typing them, and label all illustrative values.
 - [ ] Intermediate outputs at every stage
 - [ ] Explanations of results
 - [ ] Educational limitations clearly identified (simplified data, hand-assigned values)
+- [ ] Deterministic presets and a reset; synthetic values come from a fixed seed and are labelled
+      “synthetic”, never presented as learned
+- [ ] Every number from the module's tested library, through a pure, unit-tested `view` function per
+      explorer; components only render (no arithmetic in JSX)
+- [ ] Notation rendered the same way as Learn (subscripts, superscripts), also in presets and options
+- [ ] Changing a setting never discards the learner's other settings or the stage they are inspecting
 
 ## Implement: build it yourself
 
@@ -71,7 +128,15 @@ rather than typing them, and label all illustrative values.
 - [ ] Execution output on the learner's own input
 - [ ] Unit tests, run in the browser and by Vitest
 - [ ] Exercises with tested solutions
-- [ ] Time and space complexity
+- [ ] Time and space complexity, stating time, auxiliary space and total space, and whether inputs
+      and the returned result are counted
+- [ ] (From Module 05) A connection to the Learn section and Experiment explorer that practise the lesson
+- [ ] (From Module 05) An implementation diagram that shows where the lesson's function sits
+- [ ] (From Module 05) A code trace: the real source with the running line highlighted, stepped through
+      beside the matrices, slices, loop iterations and values that line touches (computed by the
+      library, never typed by hand); every quoted line is checked to appear verbatim in its snippet
+- [ ] (From Module 05) A line-by-line walkthrough, the JavaScript/TypeScript concepts used and why,
+      and mistakes with their consequences
 
 Implementations run as compiled code. Never evaluate learner-supplied code with `eval` or
 `Function`; adding real code editing needs a sandbox and a separate decision.
@@ -84,7 +149,7 @@ Implementations run as compiled code. Never evaluate learner-supplied code with 
 | 02 Embeddings | Lesson | Available (lookup, matrix size, similarity; training and positions planned) | Available (1 lesson: vectors; 7 planned) |
 | 03 Positional Encoding | Lesson (14 sections, with knowledge checks) | Available (6 explorers: order, sinusoidal matrix, frequencies, learned table, RoPE, compare) | Available (introduction and 10 lessons) |
 | 04 Self-Attention | Lesson (15 sections in 5 chapters, with knowledge checks) | Available (6 explorers: projections, scores, scaling and softmax, heatmap and output, masks, pipeline) | Available (introduction and 15 lessons in 5 chapters) |
-| 05 Multi-Head Attention | Overview | Upcoming | Upcoming |
+| 05 Multi-Head Attention | Lesson (14 sections in 4 chapters, 25 visualizations, knowledge check in every section) | Available (6 explorers: configuration and shapes, projections and splitting, one head, comparing heads, concatenation and Wᴼ, complete layer) | Available (introduction and 12 lessons in 5 chapters, with code traces) |
 | 06 Transformer Blocks | Overview | Upcoming | Upcoming |
 | 07 Transformer Architectures | Overview | Upcoming | Upcoming |
 | 08 LLM Inference | Overview | Upcoming | Upcoming |
@@ -98,4 +163,7 @@ Implementations run as compiled code. Never evaluate learner-supplied code with 
 - **Tokenization Implement** shows tested exercise solutions; learners cannot edit and run their own code.
 - **Positional Encoding Implement** has no separate pseudocode or time-and-space-complexity sections; learners choose between tested implementations rather than editing code.
 - **Self-Attention Implement**, like Positional Encoding, has learners choose between tested implementations rather than edit code; cost is covered in the last lesson, not per lesson.
-- **Modules 05–08** have an overview only: introduction, prerequisites and objectives.
+- **Multi-Head Attention** is on branch `feature/multi-head-attention`, not yet merged. Like the earlier
+  courses, its Implement lessons let learners choose between tested implementations rather than edit code.
+- **Modules 01–04 Learn** predate the visual-first standard; see `docs/visual-gap-audit.md`.
+- **Modules 06–08** have an overview only: introduction, prerequisites and objectives.

@@ -9,6 +9,7 @@ export type AttentionProblem =
   | "invalid-mask"
   | "invalid-scale"
   | "invalid-dimension"
+  | "invalid-heads"
   | "too-long"
   | "too-large"
   | "fully-masked"

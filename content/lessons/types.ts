@@ -5,6 +5,7 @@
  * Inline text in any string field may contain `backtick` spans, which render as code.
  */
 import type { QuizQuestion } from "../implement/types";
+import type { MultiHeadFigure } from "../multi-head-attention/figure-types";
 import type { ModuleId } from "../modules";
 
 /** One token in an example. `text` keeps its real spacing, e.g. " cat" with a leading space. */
@@ -239,6 +240,11 @@ export type LessonBlock =
       caption: string;
       variants: readonly { label: string; tokens: readonly string[]; focus: number; weights: readonly number[] }[];
       note: string;
+    }
+  | {
+      /** A Multi-Head Attention figure (components/multi-head): data computed by lib/attention, drawn by the figure. */
+      type: "multiHead";
+      figure: MultiHeadFigure;
     };
 
 /** A matrix as displayed: name, row and column labels, values; −Infinity marks a masked entry. */
