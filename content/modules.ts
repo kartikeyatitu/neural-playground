@@ -124,15 +124,16 @@ const MODULE_DETAILS: Record<ModuleId, ModuleDetails> = {
     title: "Multi-Head Attention",
     summary: "Why Transformers run several attention operations in parallel.",
     introduction:
-      "A single attention head learns one way of relating tokens. Multi-head attention splits the model dimension into several smaller heads that attend independently, then concatenates and projects their outputs. This module shows how heads are split and merged and what different heads can specialise in.",
+      "A single attention head gives every token one attention distribution. Multi-head attention runs several smaller heads side by side, each with its own learned projections, then concatenates their outputs and mixes them with an output projection. This module traces every step on a small worked example and shows what the heads' different patterns can and cannot tell you.",
     objectives: [
-      "Split the model dimension into multiple heads and merge them back.",
-      "Explain why several smaller heads can capture different relationships.",
-      "Trace tensor shapes through a multi-head attention layer.",
-      "Describe how the output projection combines information across heads.",
+      "Explain why one softmax per query limits a single head, and what h parallel heads add.",
+      "Compute dₖ and dᵥ from d_model and h, and trace every tensor shape through the layer.",
+      "Split packed projections into heads, run attention per head, concatenate and project with Wᴼ.",
+      "Apply masks and positions correctly in every head, and count parameters and cost.",
+      "Place multi-head attention in a Transformer block and compare it with MQA and GQA.",
     ],
     prerequisites: ["self-attention"],
-    availability: { learn: "overview", experiment: false, implement: false },
+    availability: { learn: "lesson", experiment: true, implement: true },
   },
   "transformer-blocks": {
     title: "Transformer Blocks",

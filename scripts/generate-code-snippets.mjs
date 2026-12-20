@@ -85,6 +85,23 @@ const COURSES = [
       { file: "lib/embeddings/vector-math.ts", names: ["vectorTimesMatrix"] },
     ],
   },
+  {
+    output: "content/implement/multi-head-attention/code-snippets.generated.ts",
+    regions: [
+      "lib/attention/multi-head.ts",
+      "lib/attention/multi-head-cost.ts",
+      "lib/attention/projection.ts",
+      "lib/attention/scaled-dot-product.ts",
+      "lib/attention/masks.ts",
+      "lib/attention/self-attention.ts",
+      "lib/attention/softmax.ts",
+      "lib/multi-head-course/candidates.ts",
+    ],
+    functions: [
+      { file: "lib/attention/validate.ts", names: ["assertMatrixShape", "assertMatrix", "assertDimension", "assertSequenceLength", "assertEntries"] },
+      { file: "lib/positional/rope.ts", names: ["applyRoPE"] },
+    ],
+  },
 ];
 
 for (const course of COURSES) {

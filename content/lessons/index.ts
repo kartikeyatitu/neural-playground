@@ -4,6 +4,7 @@
  */
 import type { ModuleId } from "../modules";
 import { embeddingsLesson } from "./embeddings";
+import { multiHeadAttentionLesson } from "./multi-head-attention";
 import { positionalEncodingLesson } from "./positional-encoding";
 import { selfAttentionLesson } from "./self-attention";
 import { tokenizationLesson } from "./tokenization";
@@ -14,6 +15,7 @@ const LESSONS: Partial<Record<ModuleId, Lesson>> = {
   embeddings: embeddingsLesson,
   "positional-encoding": positionalEncodingLesson,
   "self-attention": selfAttentionLesson,
+  "multi-head-attention": multiHeadAttentionLesson,
 };
 
 export function getLesson(id: ModuleId): Lesson | undefined {
@@ -92,6 +94,9 @@ function blockText(block: LessonBlock): string[] {
       return [block.caption, block.note ?? ""];
     case "tokenFocus":
       return [block.caption, block.note, ...block.variants.flatMap((variant) => [variant.label, ...variant.tokens])];
+    case "multiHead":
+      // Figures: the caption and note are read; numbers and labels are glanced at.
+      return [block.figure.caption, block.figure.note ?? ""];
   }
 }
 

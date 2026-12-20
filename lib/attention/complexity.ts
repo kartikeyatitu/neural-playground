@@ -7,8 +7,8 @@
  * differently (fused operations, tiling, reduced precision). They show how cost GROWS: the
  * projections grow linearly with n, the score and aggregation steps quadratically.
  *
- * Multi-head attention (Module 05) multiplies the per-head counts by the number of heads and
- * adds the output projection; a batch multiplies everything by the batch size.
+ * Multi-head attention multiplies the per-head counts by the number of heads and adds the output
+ * projection (multiHeadAttentionCost in multi-head-cost.ts); a batch multiplies everything by the batch size.
  */
 import { AttentionError } from "./errors";
 

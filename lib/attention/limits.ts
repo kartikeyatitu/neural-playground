@@ -13,3 +13,6 @@ export const MAX_ATTENTION_DIMENSION = 1024;
 
 /** Most entries a single result matrix may hold (2²¹ ≈ 2.1 million numbers). */
 export const MAX_ATTENTION_ENTRIES = 2 ** 21;
+
+/** Most attention heads multiHeadAttention accepts. */
+export const MAX_ATTENTION_HEADS = 64;

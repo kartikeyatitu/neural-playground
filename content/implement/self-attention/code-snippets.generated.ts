@@ -16,7 +16,7 @@ export const CODE_SNIPPETS: Readonly<Record<string, CodeSnippet>> = {
   },
   "attention-error": {
     "file": "lib/attention/errors.ts",
-    "code": "/** One error type for the attention library, with a machine-readable reason that lessons and explorers can show. */\nexport type AttentionProblem =\n  | \"empty-matrix\"\n  | \"empty-vector\"\n  | \"ragged-matrix\"\n  | \"shape-mismatch\"\n  | \"non-finite\"\n  | \"invalid-mask\"\n  | \"invalid-scale\"\n  | \"invalid-dimension\"\n  | \"too-long\"\n  | \"too-large\"\n  | \"fully-masked\"\n  | \"invalid-position\";\n\nexport class AttentionError extends RangeError {\n  readonly problem: AttentionProblem;\n\n  constructor(problem: AttentionProblem, detail: string) {\n    super(detail);\n    this.name = \"AttentionError\";\n    this.problem = problem;\n  }\n}"
+    "code": "/** One error type for the attention library, with a machine-readable reason that lessons and explorers can show. */\nexport type AttentionProblem =\n  | \"empty-matrix\"\n  | \"empty-vector\"\n  | \"ragged-matrix\"\n  | \"shape-mismatch\"\n  | \"non-finite\"\n  | \"invalid-mask\"\n  | \"invalid-scale\"\n  | \"invalid-dimension\"\n  | \"invalid-heads\"\n  | \"too-long\"\n  | \"too-large\"\n  | \"fully-masked\"\n  | \"invalid-position\";\n\nexport class AttentionError extends RangeError {\n  readonly problem: AttentionProblem;\n\n  constructor(problem: AttentionProblem, detail: string) {\n    super(detail);\n    this.name = \"AttentionError\";\n    this.problem = problem;\n  }\n}"
   },
   "transpose-matrix": {
     "file": "lib/attention/matrix.ts",

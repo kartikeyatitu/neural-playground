@@ -1,8 +1,8 @@
 # Neural Playground: product and technical report
 
-As of 19 December 2026. Live at https://neural-playground-self.vercel.app; the live site reflects `main`.
-Repository: `kartikeyatitu/neural-playground` (private). Six pull requests merged into `main`; Modules 1–3 are live.
-Module 4 (Self-Attention) is complete on branch `feature/self-attention`. It is not yet committed, merged or deployed.
+As of 20 December 2026. Live at https://neural-playground-self.vercel.app; the live site reflects `main`.
+Repository: `kartikeyatitu/neural-playground` (private). Seven pull requests merged into `main`; Modules 1–4 are live.
+Module 5 (Multi-Head Attention) is complete on branch `feature/multi-head-attention`. It is not yet committed, merged or deployed.
 
 This report gives an AI assistant or a new collaborator enough context to plan and build the next modules.
 
@@ -27,8 +27,8 @@ Each module has three tabs:
 | 1 | Tokenization | Full lesson | ✅ Live | ✅ Live (12 lessons) |
 | 2 | Embeddings | Full lesson (12 sections) | ✅ Live (6 explorers) | ✅ Live (7 lessons + intro) |
 | 3 | Positional Encoding | Full lesson (14 sections) | ✅ Live (6 explorers) | ✅ Live (10 lessons + intro) |
-| 4 | Self-Attention | Full lesson (15 sections, 5 chapters) | ✅ On branch (6 explorers) | ✅ On branch (15 lessons in 5 chapters + intro) |
-| 5 | Multi-Head Attention | Overview only | Coming soon | Coming soon |
+| 4 | Self-Attention | Full lesson (15 sections, 5 chapters) | ✅ Live (6 explorers) | ✅ Live (15 lessons in 5 chapters + intro) |
+| 5 | Multi-Head Attention | Full lesson (14 sections, 4 chapters, 25 figures) | ✅ On branch (6 explorers) | ✅ On branch (12 lessons in 5 chapters + intro) |
 | 6 | Transformer Blocks | Overview only | Coming soon | Coming soon |
 | 7 | Transformer Architectures | Overview only | Coming soon | Coming soon |
 | 8 | LLM Inference | Overview only | Coming soon | Coming soon |
@@ -160,7 +160,7 @@ Maths lives in `lib/positional/`:
 
 Course logic (tests, runners and exercises) lives in `lib/positional-course/`. The runner, test-list and exercise screens are shared with Embeddings: `components/implement/shared/` and `lib/course/`.
 
-### Module 4: Self-Attention (complete on branch `feature/self-attention`, not yet merged)
+### Module 4: Self-Attention (complete, live)
 
 Self-attention lets every token build a new vector from the whole sequence. One head, one sequence:
 
@@ -207,6 +207,36 @@ Each lesson: objectives, the idea, shapes, a worked example computed by the libr
 
 **Simplified on purpose.** One head, one sequence, plain arrays of 64-bit numbers. Hand-made weights, nothing trained. No dropout, batching, fused kernels or reduced precision. FlashAttention and the KV cache are explained, not implemented.
 
+### Module 5: Multi-Head Attention (complete on branch `feature/multi-head-attention`, not yet committed)
+
+h attention heads run side by side on the same X, each with its own projections; their outputs are joined and mixed:
+
+```
+X [n × d_model] (+ positions once, if additive)
+  → packed Q = X·Wq, K = X·Wk [n × h·dₖ], V = X·Wv [n × h·dᵥ]      one product each
+  → splitHeads → h × (Qᵢ, Kᵢ [n × dₖ], Vᵢ [n × dᵥ])                columns only, no arithmetic
+  → RoPE on Qᵢ, Kᵢ per head (if chosen) → scaledDotProductAttention per head, same mask
+  → concatenateHeads [n × h·dᵥ] → · Wᴼ (+ b_O) → [n × d_model]
+```
+
+**One library, three experiences.** Every number comes from `lib/attention/multi-head.ts` (`resolveMultiHeadConfig`, `validateMultiHeadConfig`, `splitHeads`, `concatenateHeads`, `headWeights`, `assertMultiHeadWeights`, `multiHeadAttention`) and `multi-head-cost.ts` (`multiHeadAttentionCost`, `multiHeadParameterCount`, `multiHeadMemoryEstimate`). The multi-head layer reuses the tested single-head functions; it repeats none of their maths. Only the worked example's inputs are stored (`content/multi-head-attention/example-data.ts`: n = 3, d_model = 8, h = 2, hand-made 0/±1 weights).
+
+**Learn.** 14 sections in 4 chapters with 25 original figures (`components/multi-head/`), including a compact hero, animated split and concatenation with real column blocks, real per-head tensors, a RoPE query/key figure with shift invariance, a Pre-LN/Post-LN block diagram with residual paths, and a cost growth chart. Every section that has a lab or course lesson links to it.
+
+**Experiment.** Six explorers (`#shapes`, `#projections`, `#head`, `#compare`, `#output`, `#pipeline`):
+1. **Configuration and shapes:** n, B, d_model, h, standard or explicit dₖ/dᵥ; every batched tensor shape drawn to a log scale; parameters, multiplications and memory; clear errors (e.g. 10 / 3 heads) and a note when a configuration is countable but too large for the browser library.
+2. **Projections and splitting:** editable X and packed Wq/Wk/Wv; the selected cell's row, column, factors and running sum; animated splitting; each head computed separately, with the largest difference to the packed route (always 0).
+3. **One head, step by step:** head, query, causal/padding/combined masks; a stage player (Q/K/V → scores → scale → mask → softmax → weights → weighted values → output) with heatmaps, arcs and the softmax working; the fully masked policy.
+4. **Comparing heads:** up to 8 tokens and 4 heads; heatmaps, arcs and bars for every head; entropy against log₂(allowed keys); a pairwise difference matrix. Synthetic weights are labelled, and no head is given a role.
+5. **Concatenation and Wᴼ:** animated concatenation next to an average (shown only as a contrast); editable Wᴼ and b_O; every term and each head's signed share of every output feature; a fully masked query whose output is exactly b_O.
+6. **Complete layer:** editable embeddings, 1/2/4/8 heads, three weight sources, three Wᴼ, optional b_O, none/sinusoidal/learned/RoPE, masks; one lane per head and a stage inspector that keeps the configuration; costs. RoPE with dₖ = 1 is refused with the library's reason.
+
+Deterministic synthetic values come from a seeded generator (`syntheticMatrix`), tested for reproducibility. State lives in pure reducers with tested `view` functions (`components/experiments/multi-head-attention/*-state.ts`).
+
+**Implement.** An introduction and 12 lessons in 5 chapters (foundations · projections and attention · masks and positions · combining heads · engineering and verification). Each lesson has: objectives, the idea, the connection to Learn and Experiment, equations, shapes, an implementation diagram of the layer with the lesson's stages highlighted, a worked example computed by the library, a **code trace** (the real source with the running line highlighted beside the matrices, slices and loop iterations it touches, step by step), a “find the correct implementation” exercise, the library's source, a line-by-line walkthrough, the JavaScript/TypeScript concepts used and why, time/auxiliary/total space, a runner, reference tests, mistakes with consequences, and a four-question check. Course logic is in `lib/multi-head-course/`; snippets are generated from the source and drift-tested.
+
+**Simplified on purpose.** One sequence at a time in the library (batches only in the counts), plain 64-bit arrays, hand-made or seeded weights, nothing trained. MQA and GQA are explained in Learn, not implemented.
+
 ### Product principles (followed throughout)
 - **Honest data.** Illustrative numbers are labelled. The site never claims compatibility with production tokenizers.
 - **True maths vs pictures.** Similarity is always computed from the original vectors, never from projected screen points. This is enforced by the type system.
@@ -221,7 +251,7 @@ Each lesson: objectives, the idea, shapes, a worked example computed by the libr
 - **Framework:** Next.js 16.4.6 (App Router, Turbopack) with `cacheComponents` and `partialPrefetching` on. React 19.3.
 - **Language:** strict TypeScript, with `exactOptionalPropertyTypes` and `noUncheckedIndexedAccess`.
 - **Styling:** Tailwind CSS 4, dark design tokens (`bg-canvas`, `bg-surface`, `text-fg`, `text-muted`, `border-line`, `accent`).
-- **Tests:** Vitest 4 in a node environment. 801 tests in 52 files on `main`; 1,092 tests in 65 files on `feature/self-attention`.
+- **Tests:** Vitest 4 in a node environment. 1,092 tests in 65 files on `main`; 1,362 tests in 76 files on `feature/multi-head-attention`.
 - **Runtime dependencies:** only `next`, `react` and `react-dom`. No chart, 3D or maths libraries. No backend or database.
 - **CI:** GitHub Actions (`quality.yml`) runs test, typecheck and lint on every push and pull request.
 - **Deployment:** Vercel Git integration. Branches get preview deployments, and `main` deploys to production.
@@ -235,7 +265,8 @@ app/(workspace)/
   learn/tokenization/            dedicated routes: layout, page, experiment/, implement/
   learn/embeddings/              dedicated routes
   learn/positional-encoding/     dedicated routes
-  learn/self-attention/          dedicated routes (on branch)
+  learn/self-attention/          dedicated routes
+  learn/multi-head-attention/    dedicated routes (on branch)
 content/                         typed data: modules, lessons, Implement lesson content, presets
   modules.ts                     module catalogue + availability flags (what is published)
   module-registry.ts             experiences, status, hrefs, prerequisites
@@ -250,16 +281,20 @@ lib/                             pure logic, no React
   positional-course/             Positional Encoding Implement candidates, tests, runners, registry
   attention/                     single-head attention: matrices, projections, scores, softmax, masks, attention, cost
   attention-course/              Self-Attention Implement candidates, tests, runners, registry
+                                 (attention/ also holds multi-head attention and its cost and memory counts)
+  multi-head-course/             Multi-Head Attention Implement candidates, tests, runners, registry
   visualization/                 renderer-neutral 3D/4D engine
 components/
   learn/                         lesson renderer (optional chapters), module shell, route helpers
   attention/                     attention figures: matrices, projections, softmax, masks, heatmap
+  multi-head/                    Multi-Head Attention figures and their shared UI (player, MathText, tensors)
   experiments/<module>/          Experiment labs (client components)
   experiments/shared/            number field, matrix grid, vector canvas, URL-hash hook
   implement/shared/              course navigator, code block, quiz, progress, runner, tests, exercise
   implement/<module>/            Implement labs
   visualization/                 SVG renderer, orbit controls, camera controls
 scripts/generate-code-snippets.mjs
+scripts/check-figure-layout.mjs  overlap, containment, wrapping and SVG-text audit of figures or lab panels
 ```
 
 ### Key architecture decisions
@@ -314,10 +349,11 @@ scripts/generate-code-snippets.mjs
 - **Checks:** 557 tests pass; typecheck and lint are clean; all 24 module routes return 200; unknown modules return a real 404.
 - **Dev warnings:** none on any route in development.
 - **Live site:** verified after each deploy.
-- **Branch `feature/self-attention`:**
-  - 1,092 tests pass; typecheck and lint are clean; the production build succeeds.
-  - Browser checks of every Self-Attention page found no overflow and no console errors at 1440, 834 and 390 px; the other modules' pages are unchanged.
-  - Not yet merged or deployed.
+- **Branch `feature/multi-head-attention`** (20 December 2026, not committed):
+  - 1,362 tests in 76 files pass; typecheck, lint and `git diff --check` are clean; a clean production build succeeds (32 static pages).
+  - `scripts/check-figure-layout.mjs` finds 0 problems on all 20 module pages (Learn, 6 explorers, introduction and 12 lessons) at 1440, 834 and 390 px.
+  - The module's three pages have no overflow and no console errors at the three widths. All 15 pages of Modules 1–4, the dashboard and `/learn` render the same text as on `main`.
+  - Bundles: each page loads only its own lab. The shared lesson renderer reaches the Multi-Head figures through one `React.lazy` reference, so other modules' pages are within 1 KB of `main`.
 
 ---
 
@@ -330,6 +366,7 @@ scripts/generate-code-snippets.mjs
 | #4 | Visualization engine, 3D/4D/tesseract explorers, Implement lessons 2–7, Learn → lab links |
 | #5 | Per-module route bundles, removal of the Suspense dev warning, depth-sorting fix for 3D lines |
 | #6 | Positional Encoding Learn (14 sections), Experiment (6 explorers), Implement (10 lessons) |
+| #7 | Self-Attention Learn (15 sections), Experiment (6 explorers), Implement (15 lessons) |
 
 ---
 
@@ -337,14 +374,16 @@ scripts/generate-code-snippets.mjs
 - **Learners can't write their own code.** Implement exercises are "assemble" or "choose", not free coding. Real code entry would need a sandbox, for example a Web Worker with a restricted interpreter, which would likely mean a new dependency. This needs a product decision.
 - **Progress is per visit.** No persistence: that would need localStorage or a backend.
 - **Depth sorting is per piece, not per pixel.** That's fine for line art, but solid surfaces aren't supported.
-- **5 modules have overview pages only on `main`** (4 once Module 4 is merged).
+- **4 modules have overview pages only on `main`** (3 once Module 5 is merged).
+- **The layout audit is a script, not part of `npm test`.** `scripts/check-figure-layout.mjs` needs a running build and Chrome; it is run by hand during QA.
 - **Examples are illustrative.** Embeddings, queries, keys, values and every weight matrix are hand-made; learned tables are seeded or hand-made; nothing is trained.
-- **Self-Attention is single-head.** Multiple heads, batching, dropout and optimized kernels are out of scope (multi-head attention is Module 5).
+- **Attention is unbatched and unfused.** Batching appears only in Module 5's counts; dropout, fused kernels, MQA/GQA implementations and reduced precision are out of scope.
 
 ## 5. Suggested next steps
-1. **Merge Module 4** (Self-Attention) once reviewed.
-2. **Multi-Head Attention** (module 5): build on `lib/attention/` without repeating its maths. Planned: packed Wq, Wk, Wv and W_O; `splitHeads` and `concatenateHeads`; each head through `scaledDotProductAttention`; positions through the same `PositionOption` (added once before projection, RoPE per head after splitting); fully masked rows give the output bias b_O (or 0); cost and parameter counts with the output projection separate.
-3. **Optional:** saving progress locally, and a decision on sandboxed free-form coding.
+1. **Review and merge Module 5** (Multi-Head Attention).
+2. **Transformer Blocks** (module 6): build on `multiHeadAttention`: layer normalization, the feed-forward network, residual connections, Pre-LN versus Post-LN (already drawn in Module 5's block figure).
+3. **Earlier modules' visual gaps:** see `docs/visual-gap-audit.md`.
+4. **Optional:** saving progress locally, and a decision on sandboxed free-form coding.
 
 ### How to add a module (checklist)
 1. Content: `content/lessons/<id>.ts`, registered in `content/lessons/index.ts`.
