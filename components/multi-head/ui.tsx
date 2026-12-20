@@ -226,7 +226,7 @@ export function DimensionLegend({ names }: { names: readonly DimensionName[] }) 
 /** A horizontally scrollable, keyboard-focusable region for wide content, so the page never overflows. */
 export function Scroll({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div role="region" aria-label={label} tabIndex={0} className="-mx-1 overflow-x-auto px-1 pb-1 focus-visible:outline-2 focus-visible:outline-accent">
+    <div role="region" aria-label={label} tabIndex={0} className="relative -mx-1 overflow-x-auto px-1 pb-1 focus-visible:outline-2 focus-visible:outline-accent">
       {children}
     </div>
   );

@@ -1,4 +1,4 @@
-import type { ModuleId } from "@/content/modules";
+import { MODULE_IDS, type ModuleId } from "../../../content/modules";
 
 /**
  * Modules served from their own route folder, app/(workspace)/learn/<id>/, instead of the generic
@@ -12,8 +12,22 @@ import type { ModuleId } from "@/content/modules";
  * A module needs an entry here (and a folder) as soon as it has an Experiment or Implement
  * component; dedicated-routes.test.ts checks both.
  */
-export const DEDICATED_ROUTE_MODULES = ["tokenization", "embeddings", "positional-encoding", "self-attention", "multi-head-attention"] as const satisfies readonly ModuleId[];
+export const DEDICATED_ROUTE_MODULES = ["tokenization", "embeddings", "positional-encoding", "self-attention", "multi-head-attention", "transformer-blocks", "transformer-architectures", "llm-inference"] as const satisfies readonly ModuleId[];
 
 export function hasDedicatedRoute(id: ModuleId): boolean {
   return (DEDICATED_ROUTE_MODULES as readonly ModuleId[]).includes(id);
+}
+
+/** A route parameter that is never a module ID: resolveModule() turns it into the 404 page. */
+export const NO_MODULE_PLACEHOLDER = "__no-module__";
+
+/**
+ * The IDs the generic app/(workspace)/learn/[moduleId]/ routes prerender: every module without a
+ * folder of its own. Cache Components requires at least one entry, so once every module has a
+ * folder (V1) a reserved placeholder is returned instead; it prerenders the 404 page, and unknown
+ * IDs still reach notFound() at request time.
+ */
+export function genericRouteModuleIds(): string[] {
+  const ids: string[] = MODULE_IDS.filter((id) => !hasDedicatedRoute(id));
+  return ids.length > 0 ? ids : [NO_MODULE_PLACEHOLDER];
 }

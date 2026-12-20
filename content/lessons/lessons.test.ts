@@ -193,8 +193,8 @@ describe.each(getAllLessons().map((lesson): [string, Lesson] => [lesson.moduleId
 );
 
 describe("lesson registry", () => {
-  it("has lessons for Modules 01–05 and none for modules not yet written", () => {
-    const written = ["tokenization", "embeddings", "positional-encoding", "self-attention", "multi-head-attention"] as const;
+  it("has lessons for the written modules and none for modules not yet written", () => {
+    const written = ["tokenization", "embeddings", "positional-encoding", "self-attention", "multi-head-attention", "transformer-blocks", "transformer-architectures", "llm-inference"] as const;
     for (const id of written) expect(getLesson(id)?.moduleId).toBe(id);
     for (const id of MODULE_IDS.filter((id) => !written.some((w) => w === id))) {
       expect(getLesson(id)).toBeUndefined();

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { GroupedTensor, MathText, PlayerControls, Scroll, usePlayer } from "@/components/multi-head/ui";
 import { headStyle } from "@/components/multi-head/palette";
-import type { TraceStep } from "@/content/implement/multi-head-attention/course-lessons";
+import type { TraceStep } from "@/content/implement/types";
 
 /**
  * “Watch the code run”: the real source of a function with the line that is running highlighted,

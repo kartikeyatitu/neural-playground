@@ -13,7 +13,7 @@ import { matrix, num, row } from "../../../lib/attention-course/runtime";
 import type { MultiHeadCourseLessonId } from "../../../lib/multi-head-course/registry";
 import type { FormulaSymbol, TensorData } from "../../lessons/types";
 import { MULTI_HEAD_CONFIG, MULTI_HEAD_TOKENS, MULTI_HEAD_WEIGHTS, MULTI_HEAD_X } from "../../multi-head-attention/example-data";
-import type { QuizQuestion } from "../types";
+import type { CodeTrace, QuizQuestion } from "../types";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -23,36 +23,7 @@ export interface WorkedRow {
   result: string;
 }
 
-/** One matrix in a code trace, with what to highlight (the same options as the Learn figures' tensors). */
-export interface TraceTensor {
-  tensor: TensorData;
-  /** Columns per head: tints the column blocks in head colours. */
-  groupWidth?: number;
-  /** The head this tensor belongs to (tints it in that head's colour). */
-  headOffset?: number;
-  /** With groupWidth: dims every column block except this head's. */
-  focusHead?: number;
-  highlightRow?: number;
-  highlightColumn?: number;
-  highlightCell?: readonly [number, number];
-}
-
-/** One step of a code trace: the line that runs, what it does, and the data it touches. */
-export interface TraceStep {
-  /** Appears verbatim in one line of the trace's snippet (checked by a test). */
-  line: string;
-  title: string;
-  note: string;
-  tensors: readonly TraceTensor[];
-  /** Scalars and short vectors at this step, e.g. “width = 4”. */
-  values?: readonly { label: string; value: string }[];
-}
-
-export interface CodeTrace {
-  snippet: string;
-  caption: string;
-  steps: readonly TraceStep[];
-}
+export type { CodeTrace, TraceStep, TraceTensor } from "../types";
 
 /** Stages of the layer, used by the architecture diagram to highlight a lesson's place. */
 export type LayerStage = "config" | "positions" | "project" | "split" | "rope" | "attention" | "mask" | "concat" | "output" | "cost";

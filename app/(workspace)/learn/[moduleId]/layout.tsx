@@ -1,15 +1,15 @@
 import { ModuleShell } from "@/components/learn/module-route/ModuleShell";
-import { hasDedicatedRoute } from "@/components/learn/module-route/dedicated-routes";
-import { MODULE_IDS } from "@/content/modules";
+import { genericRouteModuleIds } from "@/components/learn/module-route/dedicated-routes";
 import { resolveModule } from "./resolve-module";
 
 /**
  * Prerender every module that doesn't have its own route folder (dedicated-routes.ts) at build
  * time. Child pages (learn, experiment, implement) receive these params too, so every module
- * route is static. Cache Components requires at least one entry; there are always some.
+ * route is static. Cache Components requires at least one entry: when every module has its own
+ * folder, genericRouteModuleIds() returns a placeholder that renders the 404 page.
  */
 export function generateStaticParams(): { moduleId: string }[] {
-  return MODULE_IDS.filter((moduleId) => !hasDedicatedRoute(moduleId)).map((moduleId) => ({ moduleId }));
+  return genericRouteModuleIds().map((moduleId) => ({ moduleId }));
 }
 
 /**

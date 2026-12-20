@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ContributionsFigure, MaskFigure, MatMulFigure, ProjectionFigure, SoftmaxFigure, TensorFigure } from "@/components/attention/AttentionFigures";
 import { AttentionMap } from "@/components/attention/AttentionMap";
 import { TokenFocus } from "@/components/attention/TokenFocus";
+import { LlmFigureView } from "@/components/llm/LlmFigureView";
 import { MultiHeadFigureView } from "@/components/multi-head/MultiHeadFigureView";
 import { KnowledgeCheck } from "@/components/implement/shared/KnowledgeCheck";
 import { isHrefAvailable } from "@/content/module-registry";
@@ -285,5 +286,8 @@ export function LessonBlock({ block, id }: LessonBlockProps) {
 
     case "multiHead":
       return <MultiHeadFigureView figure={block.figure} />;
+
+    case "llm":
+      return <LlmFigureView figure={block.figure} />;
   }
 }

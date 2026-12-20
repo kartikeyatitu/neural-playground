@@ -57,7 +57,8 @@ const AUDIT = `((containers) => {
   const problems = [];
   const boxes = 'table, svg, [role="img"]';
   const rect = (el) => el.getBoundingClientRect();
-  const visible = (el) => { const r = rect(el); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+  // Content of a closed <details> still reports boxes in Chrome, but is not shown: skip it.
+  const visible = (el) => { const r = rect(el); const closed = el.closest('details:not([open])'); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden' && (!closed || el.closest('summary') !== null); };
   const scroller = (el, stop) => { let p = el.parentElement; while (p && p !== stop) { if (/(auto|scroll)/.test(getComputedStyle(p).overflowX)) return p; p = p.parentElement; } return null; };
   const name = (f) => (f.querySelector('figcaption, h3, h4')?.textContent.trim() || f.getAttribute('aria-label') || '(no caption)').slice(0, 60);
   for (const figure of document.querySelectorAll(containers)) {
