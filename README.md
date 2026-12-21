@@ -58,4 +58,6 @@ Read `AGENTS.md` before changing Next.js code: this Next.js version differs from
 
 - [`docs/project-report.md`](docs/project-report.md): product, architecture, quality status and the V1.1 backlog.
 - [`docs/module-experience-standard.md`](docs/module-experience-standard.md): what a complete module contains.
-- [`docs/visual-gap-audit.md`](docs/visual-gap-audit.md): visual gaps in Modules 01–04.
+- [`docs/visual-gap-audit.md`](docs/visual-gap-audit.md): visual audit of all eight modules.
+- [`docs/image-asset-requests.md`](docs/image-asset-requests.md): pending raster artwork requests.
+- [`docs/v1-stabilization-report.md`](docs/v1-stabilization-report.md): inference sampling fixes after the V1 release.

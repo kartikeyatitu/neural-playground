@@ -200,6 +200,17 @@ export const embeddingsLesson: Lesson = {
           title: "Misconception: “similar IDs mean similar tokens”",
           text: "Neighbouring IDs are unrelated by design. Tokenizers assign IDs by construction order (for BPE, roughly the order merges were learned), not by meaning.",
         },
+        {
+          type: "check",
+          questions: [
+            {
+              question: "Tokens with IDs 41 and 42 are…",
+              options: ["probably similar in meaning", "no more related than any other two tokens", "next to each other in every sentence", "one embedding row apart, so their vectors are close"],
+              answer: 1,
+              explanation: "IDs are arbitrary labels. Which tokens end up with similar vectors is learned in training, not implied by their IDs.",
+            },
+          ],
+        },
       ],
     },
 
@@ -300,6 +311,17 @@ export const embeddingsLesson: Lesson = {
           text: `For small and mid-sized models it can be a large share of all parameters: ${count(largeParameters)} numbers in the realistic example above, before a single attention layer.`,
         },
         {
+          type: "check",
+          questions: [
+            {
+              question: "A model has V = 32,000 tokens and d = 4,096. How many numbers are in its embedding table?",
+              options: ["36,096", "4,096", "131,072,000", "32,000"],
+              answer: 2,
+              explanation: "One row of d numbers per token: V × d = 32,000 × 4,096 = 131,072,000.",
+            },
+          ],
+        },
+        {
           type: "related",
           items: [
             { label: "Matrix size", href: "/learn/embeddings/experiment#matrix-size", kind: "experiment" },
@@ -358,6 +380,17 @@ export const embeddingsLesson: Lesson = {
           tone: "caution",
           title: "Misconception: “the lookup computes something about the token”",
           text: "Lookup performs no calculation: the same ID always returns the same stored row, wherever it appears. All context-dependent processing happens in the layers after it.",
+        },
+        {
+          type: "check",
+          questions: [
+            {
+              question: "Embedding lookup for token ID 3 is the same as…",
+              options: ["multiplying a one-hot vector with a 1 at position 3 by the embedding matrix", "dividing the matrix by 3", "averaging the first three rows", "a dot product of the ID with each column"],
+              answer: 0,
+              explanation: "The one-hot vector selects row 3; frameworks skip the multiplication and read the row directly.",
+            },
+          ],
         },
         {
           type: "related",
@@ -470,6 +503,17 @@ export const embeddingsLesson: Lesson = {
           tone: "caution",
           title: "Misconception: “embeddings are trained to put similar words together”",
           text: "No loss term asks for that. Training only rewards vectors that help predict the next token; similar tokens end up close because they are useful in similar ways.",
+        },
+        {
+          type: "check",
+          questions: [
+            {
+              question: "Where do an embedding table's values come from in a trained model?",
+              options: ["They are written by linguists", "Random initial values, adjusted by gradient descent to reduce the training loss", "They are computed from the token IDs", "They are copied from a dictionary"],
+              answer: 1,
+              explanation: "Rows start random and change only through gradient updates; any structure in them is a side effect of the training objective.",
+            },
+          ],
         },
         {
           type: "related",
@@ -610,6 +654,17 @@ export const embeddingsLesson: Lesson = {
           text: "Cosine similarity measures how alike two vectors' directions are, nothing more. Words that appear in similar contexts, including opposites such as “hot” and “cold”, often have high similarity. It is evidence of related usage, not proof of equivalent meaning.",
         },
         {
+          type: "check",
+          questions: [
+            {
+              question: "Doubling the length of vector b changes…",
+              options: ["the dot product a · b, but not the cosine similarity", "the cosine similarity, but not the dot product", "both", "neither"],
+              answer: 0,
+              explanation: "a · b = ‖a‖ ‖b‖ cos θ: the dot product doubles, while cosine divides the length back out.",
+            },
+          ],
+        },
+        {
           type: "related",
           items: [
             { label: "Similarity (2D)", href: "/learn/embeddings/experiment#similarity", kind: "experiment" },
@@ -698,6 +753,17 @@ export const embeddingsLesson: Lesson = {
           text: "A token's embedding row is the same at every position. Order information comes only from the separate positional mechanism.",
         },
         {
+          type: "check",
+          questions: [
+            {
+              question: "The token “cat” appears at positions 2 and 7 of a sentence. Before any positional information is added, its two embedding vectors are…",
+              options: ["different, because the positions differ", "identical: lookup depends only on the token ID", "orthogonal", "averaged together"],
+              answer: 1,
+              explanation: "Lookup reads the same row for the same ID, wherever it appears. Module 03 is about how position gets in.",
+            },
+          ],
+        },
+        {
           type: "related",
           items: [
             { label: "Positional information", href: "/learn/embeddings/implement#positions", kind: "implement" },
@@ -740,6 +806,17 @@ export const embeddingsLesson: Lesson = {
           tone: "caution",
           title: "Misconception: “the embedding is what the model understands about the word in this sentence”",
           text: "The embedding is only the starting point, the same in every sentence. What the model represents about a token in context lives in the hidden states computed by later layers.",
+        },
+        {
+          type: "check",
+          questions: [
+            {
+              question: "Which representation of “bank” differs between “river bank” and “bank loan”?",
+              options: ["The static embedding row", "The token ID", "The contextual vector after attention layers", "None of them"],
+              answer: 2,
+              explanation: "The embedding row is static: one per token. Attention mixes in the surrounding tokens, so later vectors depend on context.",
+            },
+          ],
         },
       ],
     },

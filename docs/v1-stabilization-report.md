@@ -13,6 +13,7 @@ Branch `fix/v1-final-stabilization`, created from `main` at `6a8a2af` (PR #9). 2
 | F | Low | Suppressed ids outside the vocabulary were silently ignored. | Confirmed, fixed |
 | D | Low | A fully suppressed vocabulary threw a typed error with a misleading message. | Confirmed, fixed |
 | G | — | With tied maximum logits, low-temperature softmax splits the mass (not one-hot). | Code correct; lesson wording fixed |
+| H | Low | `decodeStep` accepted a KV cache whose layers held different numbers of positions (or keys without matching values) and decoded at the wrong position. Found in the final polish pass (`feature/v1-final-polish`). | Confirmed, fixed |
 | W | Medium (teaching) | Several explanations overstated claims (greedy loops as evidence, greedy as correct, low T as deterministic, suppression as universal, KV-cache savings, estimates). | Fixed |
 
 ## Root causes
@@ -22,6 +23,7 @@ Branch `fix/v1-final-stabilization`, created from `main` at `6a8a2af` (PR #9). 2
 - **C:** suppression zeroed probabilities and renormalised *after* a full softmax. Underflow had already destroyed the information it needed.
 - **D, F:** there was no validation of the suppression list.
 - **E:** `applyTemperature` validated T but not z/T.
+- **H:** `decodeStep` read the position from layer 0 only and never checked the other layers.
 
 ## Design decisions
 

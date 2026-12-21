@@ -4,7 +4,9 @@ As of 20 December 2026. Live at https://neural-playground-self.vercel.app; the l
 Repository: `kartikeyatitu/neural-playground` (private). Nine pull requests merged into `main`.
 **V1 is complete and released:** all 8 modules and all 24 Learn, Experiment and Implement experiences are live
 (PR #9, merge commit `6a8a2af`). A stabilization pass (branch `fix/v1-final-stabilization`) corrects inference
-sampling edge cases and lesson wording; see the quality status.
+sampling edge cases and lesson wording; a final polish branch (`feature/v1-final-polish`, built on it, also
+unmerged) adds Tokenization figures, knowledge checks and a curriculum map. Neither is deployed yet; see the
+quality status.
 
 This report gives an AI assistant or a new collaborator enough context to plan and build the next modules.
 
@@ -43,7 +45,7 @@ The rest of the site:
 - Each module page shows its prerequisites and previous/next navigation, plus "next steps" links between experiences.
 - `docs/module-experience-standard.md` defines what every module must provide.
 
-### Module 1: Tokenization (complete)
+### Module 1: Tokenization (complete, live)
 
 **Learn.** Six sections:
 - Why language models need tokenization
@@ -80,7 +82,7 @@ The rest of the site:
 
 Each lesson shows the real source, a runner for the learner's own input, and test cases.
 
-### Module 2: Embeddings (complete)
+### Module 2: Embeddings (complete, live)
 
 **Learn.** Twelve sections, from "Why embeddings are necessary" to "Limitations and common misconceptions":
 - Matrix and lookup diagrams, and 2D vector plots.
@@ -429,6 +431,13 @@ scripts/check-figure-layout.mjs  overlap, containment, wrapping and SVG-text aud
   - All 26 routes return 200 and render without overflow, console errors or preview banners at 1440, 834 and 390 px; all 26 internal link targets return 200.
   - The LLM Inference Learn page, 7 explorers and 13 Implement pages have 0 layout problems at the three widths.
 
+- **Final polish (`feature/v1-final-polish`, not yet merged or deployed):** see `docs/visual-gap-audit.md`.
+  - One more defect fixed: `decodeStep` accepted a KV cache whose layers held different numbers of positions and decoded at a wrong position; it now refuses it (`shape-mismatch`), with a regression test.
+  - Tokenization Learn: six computed figures (granularity, vocabulary size, padding and mask, BPE training stepper replacing the static merge table, UTF-8 bytes, WordPiece longest match) from the new tested `bpeTrainingSteps`, plus 7 knowledge-check questions. Embeddings Learn: 7 questions.
+  - `/learn` curriculum map (Server Component, no client JavaScript); semantic colours shared via `components/llm/tones.ts`.
+  - Decoded JavaScript: `/learn/tokenization` 619 → 646 KB (one lazy figure chunk); `/learn`, `/learn/embeddings` unchanged; `/learn/llm-inference` 790 → 792 KB.
+  - Raster module artwork is not generated; requests are in `docs/image-asset-requests.md`.
+
 ---
 
 ## 3. History (merged pull requests)
@@ -462,7 +471,8 @@ V1 is complete. These enhancements are deliberately left for a later V1.1; none 
 
 | Area | Item |
 |---|---|
-| Illustrations | More educational figures for Modules 01–04 (`docs/visual-gap-audit.md`); the shared `series` chart's SVG text is small at 390 px. |
+| Illustrations | Remaining figures for Modules 02–04 and a Unigram figure for 01 (`docs/visual-gap-audit.md`); the shared `series` chart's SVG text is small at 390 px. |
+| Module artwork | Generate and integrate the eight module illustrations requested in `docs/image-asset-requests.md`. |
 | Visual consistency | Bring earlier modules to the visual depth of Modules 05–08 (one figure kit, consistent colour roles). |
 | Progress | Persist learning progress locally (currently per visit only). |
 | Advanced inference | Beam search, batched and paged KV caches, speculative decoding, quantised caches, measured (not illustrative) latency. |

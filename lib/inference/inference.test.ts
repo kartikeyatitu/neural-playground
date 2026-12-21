@@ -314,4 +314,20 @@ describe("stabilization regressions (V1 review)", () => {
     expect(p[1]).toBeCloseTo(0.5, 12);
     expect(greedyToken([3, 3, 0])).toBe(0); // greedy still picks one, by its tie rule
   });
+
+  it("H: a cache whose layers hold different numbers of positions is refused, not decoded at a wrong position", () => {
+    const { cache } = prefill(ids(["<bos>", "the", "cat"]), MODEL);
+    const [first, second] = cache.layers;
+    if (!first || !second) throw new Error("the model has two layers");
+    const shortLayer = { layers: [first, { keys: second.keys.slice(0, 2), values: second.values.slice(0, 2) }] };
+    expect(problemOf(() => decodeStep(3, shortLayer, MODEL))).toBe("shape-mismatch");
+    const unevenRows = { layers: [{ keys: first.keys, values: first.values.slice(0, 2) }, second] };
+    expect(problemOf(() => decodeStep(3, unevenRows, MODEL))).toBe("shape-mismatch");
+    expect(decodeStep(3, cache, MODEL).logits).toHaveLength(12); // a consistent cache still decodes
+  });
+
+  it("top-p at exact boundaries: p = 1 keeps every non-zero token, and p equal to a cumulative sum stops there", () => {
+    expect(topPFilter([0.5, 0.3, 0.2, 0], 1).kept).toEqual([true, true, true, false]);
+    expect(topPFilter([0.5, 0.3, 0.2], 0.8).kept).toEqual([true, true, false]);
+  });
 });

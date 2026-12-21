@@ -1,96 +1,84 @@
-# Visual-gap audit: Modules 01–04 Learn
+# Visual audit: all eight modules
 
-This audit compares the four earlier Learn lessons with the visual-first learning standard in
-[`module-experience-standard.md`](module-experience-standard.md). It records what exists and
-proposes what to add. **Nothing in Modules 01–04 has been changed**; each proposal needs its own
-approved change.
+Audited 21 December 2026 on `feature/v1-final-polish`, against the visual-first standard in
+[`module-experience-standard.md`](module-experience-standard.md). Supersedes the 19 December audit of
+Modules 01–04. Changes on this branch are **not yet merged or deployed**.
 
 ## How it was measured
 
-Counted from the lesson source files (`content/lessons/<module>.ts`) on 19 Dec 2026. A
-**visualization** is a block that draws data: `tokens`, `pipeline`, `flow`, `matrix`, `vectors`,
-`heatmap`, `series`, and the attention figures `tensor`, `projection`, `matmul`, `softmax`,
-`contributions`, `mask`, `attention` and `tokenFocus`. Prose, callouts, formulas, plain tables and
-knowledge checks are not counted. **Interactive** means the reader can change what the figure
-shows (only `attention` and `tokenFocus` today). No figure in Modules 01–04 animates.
+- **Figures:** `<figure>` elements in the prerendered Learn page (production build). This counts
+  diagrams, interactive figures and captioned tables, so it is an upper bound on visualizations.
+- **Questions:** knowledge-check questions (4 options each, counted from radio buttons).
+- Experiment and Implement were reviewed in the browser at 1440, 834 and 390 px (screenshots in the
+  local review gallery, not in the repository).
 
-## Summary
+| Module | Learn figures (before → branch) | Questions (before → branch) | Experiment | Implement |
+| --- | --- | --- | --- | --- |
+| 01 Tokenization | 6 → **11** | 0 → **7** | Visual lab: 5 algorithm explorers + byte, vocabulary, efficiency tools | 12 lessons |
+| 02 Embeddings | 26 | 0 → **7** | 6 explorers (2-D/3-D/4-D vectors, lookup, matrix size, similarity) | 7 lessons |
+| 03 Positional Encoding | 30 | 8 | 6 explorers | 10 lessons |
+| 04 Self-Attention | 41 | 18 | 6 explorers | 15 lessons |
+| 05 Multi-Head Attention | 30 | 14 | 6 explorers | 12 lessons |
+| 06 Transformer Blocks | 42 | 14 | 6 explorers | 12 lessons |
+| 07 Transformer Architectures | 20 | 12 | 6 explorers | 10 lessons |
+| 08 LLM Inference | 34 | 15 | 7 explorers | 12 lessons |
 
-| Module | Sections | Visualizations | Per section | Interactive | Sections with none | Knowledge checks | Target (≈1.5 per section) |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 01 Tokenization | 6 | 3 | 0.5 | 0 | 4 | 0 | ≈ 9 |
-| 02 Embeddings | 12 | 8 | 0.7 | 0 | 5 | 0 | ≈ 18 |
-| 03 Positional Encoding | 14 | 9 | 0.6 | 0 | 7 | 5 | ≈ 21 |
-| 04 Self-Attention | 15 | 22 | 1.5 | 4 | 2 | 15 | ≈ 22 (met) |
-| 05 Multi-Head Attention (reference) | 14 | 24 | 1.7 | 19 | 0 | 14 | — |
+## Classification
 
-Every module already has a working **Experiment** lab with richer interaction than its lesson.
-Several proposals below are therefore cheapest as a small, read-only figure that reuses an
-existing explorer's pure state module, not a new implementation.
+**Retain** = effective as is. **Improve** = keep, but change. **Replace** = a better figure exists.
+**Add** = missing.
 
-## 01 Tokenization: largest gap
+### 01 Tokenization (largest gap; addressed on this branch)
 
-Sections without a visualization: `why-tokenization`, `vocabulary`, `special-tokens`,
-`byte-pair-encoding`.
+- **Retain:** encoded-sentence token strip, text → IDs → vectors flow, tokenizer pipeline stepper,
+  “three ways to split” table, special-token table.
+- **Replace:** the static “first three BPE merges” table → **BPE training stepper** (pair counts
+  weighted by word frequency, the chosen merge, corpus and vocabulary after each of 5 merges;
+  Play / Back / Step / Reset). Computed by the new `bpeTrainingSteps`, which shares `trainBpe`'s tie
+  rule and is tested to learn the same merges.
+- **Add (done):** character / word / BPE / WordPiece **granularity** toggle with token counts
+  (unknown tokens dashed); **vocabulary size versus sequence length** (0 → 102 merges: 33 → 6
+  tokens); **UTF-8 bytes** per character with lead / continuation roles; **WordPiece longest match**
+  stepper; **padding and attention mask** for a two-row batch; 7 knowledge-check questions; links to
+  the Experiment and Implement lessons.
+- **Remaining:** a Unigram lattice figure in Learn (the Experiment already has one).
 
-| Priority | Section | Proposed visualization | Teaches |
-| --- | --- | --- | --- |
-| High | byte-pair-encoding | Step-through BPE merges on a small corpus (play / step / reset): pair counts, the chosen merge, the corpus after it | How merges are learned, one at a time |
-| High | vocabulary | Vocabulary-size slider: the same sentence tokenized with 3 vocabulary sizes, token count shown | The size / length trade-off |
-| Medium | special-tokens | Annotated token strip with special tokens highlighted (BOS, EOS, PAD) and their IDs | Where special tokens sit and why |
-| Medium | why-tokenization | Character vs word vs subword split of one sentence, side by side, with counts | Why subwords are the compromise |
-| Low | all | Knowledge checks (none today) | — |
+### 02 Embeddings
 
-## 02 Embeddings
+- **Retain:** embedding matrix, lookup, 2-D vector plots, similarity table, input pipeline flow.
+- **Add (done):** 7 knowledge-check questions (IDs are labels, V × d parameters, lookup = one-hot
+  product, learned not designed, cosine versus dot product, no order before positions, static
+  versus contextual).
+- **Add (remaining):** an animated toy training run; static-versus-contextual vectors for one word
+  in two sentences. Both can reuse the Experiment's tested state modules.
 
-Sections without a visualization: `what-a-vector-represents`, `initialisation`, `training`,
-`static-versus-contextual`, `limitations`.
+### 03 Positional Encoding
 
-| Priority | Section | Proposed visualization | Teaches |
-| --- | --- | --- | --- |
-| High | training | Animated 2-D embedding points moving over training steps on a toy objective (play / step) | Vectors are learned, not designed |
-| High | static-versus-contextual | The same word's static vector vs its contextual vectors in two sentences | What changes after attention |
-| Medium | embedding-lookup | Make the existing matrix interactive: choose a token ID, highlight its row | Lookup is row selection |
-| Medium | similarity | Interactive angle: drag or choose two vectors, show the cosine live | Cosine similarity |
-| Medium | initialisation | Histogram of initial values for two initialisation scales | Why scale matters |
-| Low | what-a-vector-represents, limitations | Small annotated diagrams | — |
-| Low | all | Knowledge checks (none today) | — |
+- **Retain:** sinusoidal heatmap, wave series, learned-table matrix, RoPE vectors, comparison tables.
+- **Improve:** the shared `series` chart's SVG text is below 9 px at 390 px (pre-existing).
+- **Add (remaining):** an interactive frequency-per-dimension figure and an animated RoPE offset
+  figure (Module 05's RoPE drawing can be reused).
 
-## 03 Positional Encoding
+### 04 Self-Attention
 
-Sections without a visualization: `why-position`, `without-position`, `absolute-versus-relative`,
-`frequencies`, `rope-attention`, `comparison`, `misconceptions`.
+- **Retain:** projections, scores, scaling and softmax, masks, contributions, token focus,
+  attention maps. Values are computed by `lib/attention` and agree with the Experiment.
+- **Add (remaining):** an interactive cost-over-n chart (Module 05's `cost` figure, one head).
 
-| Priority | Section | Proposed visualization | Teaches |
-| --- | --- | --- | --- |
-| High | without-position | Two orders of the same tokens, outputs moving with the inputs (animated swap) | Permutation equivariance without masks or positions |
-| High | rope-attention | Animated query/key rotation with the score shown as the offset changes; the rotation itself is already built for Module 05's RoPE figure | Scores depend on the offset only |
-| High | frequencies | Interactive wave per dimension: choose a dimension, see its sine and wavelength | Fast vs slow dimensions |
-| Medium | absolute-versus-relative | Side-by-side diagram: absolute vector added vs relative offset in the score | The two families |
-| Medium | comparison | Interactive table / chart: learned vs sinusoidal vs RoPE on the same tokens | Choosing a method |
-| Medium | visualizing | Make the heatmap's row and column selectable | Reading the matrix |
-| Low | why-position, misconceptions | Small diagrams | — |
+### 05–08 Multi-Head Attention, Transformer Blocks, Transformer Architectures, LLM Inference
 
-## 04 Self-Attention: close to the standard
+- **Retain:** all figures. They already meet the standard (computed data, steppers, toggles,
+  semantic colours, reduced motion, 0 layout problems at three widths).
+- **Improve (done in the stabilization pass):** LLM Inference wording on greedy decoding, low
+  temperature, ties, suppression, KV cache and illustrative estimates.
 
-Sections without a visualization: `query-key-value`, `complexity`. It already meets the count
-target; the gaps are interaction and motion.
+### Cross-module (added on this branch)
 
-| Priority | Section | Proposed visualization | Teaches |
-| --- | --- | --- | --- |
-| High | complexity | Interactive cost chart over n (the Module 05 `cost` figure, single-head) | Linear vs quadratic terms |
-| Medium | query-key-value | Analogy diagram: one token's query compared with every key, values flowing back | The roles of Q, K and V |
-| Medium | matrix-multiplication | Step-through of one entry (the Module 05 `matmulSteps` figure) | A product is many dot products |
-| Medium | attention-pipeline | Play / step through the pipeline stages (the Module 05 `headPipeline` figure, one head) | The order of the steps |
-| Low | causal-masking, padding-masking | One shared mask toggle instead of separate static figures | Masks compose |
-
-## Shared work that would serve every module
-
-1. **Move the reusable Module 05 pieces to a shared folder** (`usePlayer`, `PlayerControls`,
-   `ToggleGroup`, `GroupedTensor`, `WeightGrid`, the colour palette), so Modules 01–04 can use them
-   without importing from `components/multi-head`.
-2. **Read-only lesson figures over existing explorer state.** The Experiment labs already hold
-   tested pure state modules; a lesson figure can render a fixed preset of them.
-3. **Knowledge checks for Modules 01 and 02**, which have none.
-
-Suggested order: Tokenization (largest gap) → Positional Encoding → Embeddings → Self-Attention.
+- **Curriculum map** on `/learn`: raw text to generated token for a decoder-only model, with the
+  repeated block drawn as a container (× N), multi-head attention shown as the form of the attention
+  layer (not a later stage), absolute positions added before the blocks and RoPE inside attention,
+  architecture choices and training versus inference as side panels, and links to every module. A
+  Server Component: no client JavaScript.
+- **Shared semantic colours** moved to `components/llm/tones.ts` so Server Components can use them.
+- **Module artwork:** not generated; prompts and integration rules are in
+  [`image-asset-requests.md`](image-asset-requests.md).

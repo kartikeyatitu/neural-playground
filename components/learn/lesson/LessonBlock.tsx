@@ -4,6 +4,7 @@ import { AttentionMap } from "@/components/attention/AttentionMap";
 import { TokenFocus } from "@/components/attention/TokenFocus";
 import { LlmFigureView } from "@/components/llm/LlmFigureView";
 import { MultiHeadFigureView } from "@/components/multi-head/MultiHeadFigureView";
+import { TokenizationFigureView } from "@/components/tokenization/TokenizationFigureView";
 import { KnowledgeCheck } from "@/components/implement/shared/KnowledgeCheck";
 import { isHrefAvailable } from "@/content/module-registry";
 import type { LessonBlock as LessonBlockData } from "@/content/lessons/types";
@@ -289,5 +290,8 @@ export function LessonBlock({ block, id }: LessonBlockProps) {
 
     case "llm":
       return <LlmFigureView figure={block.figure} />;
+
+    case "tokenization":
+      return <TokenizationFigureView figure={block.figure} />;
   }
 }

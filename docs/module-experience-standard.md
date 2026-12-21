@@ -99,13 +99,58 @@ of these:
       lessons with `"main figure"`. SVGs whose viewBox is small must cap their rendered width (for
       example `max-width: 1.3 × viewBox width`) and keep a minimum width inside a scroll region, so
       their text stays between 9 and 20 px at every screen width.
-- [ ] **Light on other pages.** Interactive figures are loaded with `next/dynamic` from a small
+- [ ] **Light on other pages.** Interactive figures are loaded lazily (`React.lazy`) from a small
       Client Component, so only the module that uses them downloads their code.
 - [ ] **Honest.** Illustrative weights are labelled as hand-chosen; learned behaviour (for example
       what an attention head "does") is never presented as designed or guaranteed.
 
-A visual-gap audit of Modules 01–04 against this standard is in
-[`docs/visual-gap-audit.md`](visual-gap-audit.md). Their implementations have not been changed yet.
+A visual audit of all eight modules against this standard, with what was retained, improved and
+added, is in [`docs/visual-gap-audit.md`](visual-gap-audit.md).
+
+### Platform visual conventions
+
+**Figure kits.** Every lesson figure family follows one pattern: data computed in
+`content/<module>/lesson-figures.ts` from the module's library, a typed figure union in
+`content/<module>/figure-types.ts`, and a Client Component switch loaded through a tiny
+`React.lazy` view, so only the page that uses it downloads it. Families: attention
+(`components/attention`), Multi-Head (`components/multi-head`, which also exports the shared kit:
+`MhFigure`, `usePlayer`, `PlayerControls`, `ToggleGroup`, `Scroll`, `MathText`), Modules 06–08
+(`components/llm`) and Tokenization (`components/tokenization`). Reuse the kit; do not start a new
+framework.
+
+**Semantic colours** (`components/llm/tones.ts`, usable from Server Components):
+
+| Role | Colour | Used for |
+| --- | --- | --- |
+| `input` | slate | text, token IDs, embeddings, positions |
+| `attention` | sky | attention sub-layers, scores, weights |
+| `ffn` | violet | feed-forward networks |
+| `norm` | teal | LayerNorm / RMSNorm |
+| `residual` | amber | residual additions |
+| `logits` | rose | logits, vocabulary projection |
+| `output` | emerald | probabilities, the chosen token |
+| `cache` | orange | KV cache, the generation loop |
+| `muted` | slate-500 | masked or inactive items |
+
+Q, K and V keep their roles from Module 04–05 (`ROLE_STYLE`: Q sky, K emerald, V violet), heads keep
+`components/multi-head/palette.ts`, and token chips cycle through
+`components/experiments/tokenization/token-colors.ts` in Learn and Experiment alike. Colour is never
+the only cue: special tokens are dotted and labelled, unknown tokens dashed, padding hatched, masked
+cells shown as −∞, chosen items marked in text (“← merge”, “✓ found”, “new”).
+
+**Notation.** Shapes in brackets with ×, e.g. `[t × d]`; subscripts via `MathText`; code names in
+backticks; numbers that the reader must compare are written, not only drawn as bars.
+
+**Animation.** Only for sequence, transformation or flow. Learner-controlled (Play / Back / Step /
+Reset, current step announced in a polite live region); nothing autoplays; transitions use
+`motion-safe:` so reduced motion switches them off while stepping still works.
+
+**Synthetic data honesty.** Toy vocabularies, seeded weights and illustrative timings are labelled
+where they appear. Never present a toy token ID as a GPT, Claude or Llama ID.
+
+**Performance.** Server Components for static diagrams (the `/learn` curriculum map ships no
+JavaScript); lazy chunks for interactive figure families; no charting, animation or image
+libraries. Raster artwork, if added, follows `docs/image-asset-requests.md`.
 
 ## Experiment: explore interactively
 
@@ -166,15 +211,17 @@ everywhere it appears.
 
 ### Gaps against this standard
 
-- **Tokenization Learn** has no knowledge checks yet. Mathematical explanations do not apply.
-- **Embeddings Learn** has no knowledge checks yet.
+- **Tokenization Learn** gained six computed figures and seven knowledge-check questions on
+  `feature/v1-final-polish` (not yet merged). It still has no Unigram figure (the Experiment has one).
+- **Embeddings Learn** gained seven knowledge checks on `feature/v1-final-polish` (not yet merged);
+  its training and static-versus-contextual figures are still proposals.
 - **Embeddings Experiment** has no explorer for training or positional embeddings; both are taught in its Implement lessons.
 - **Tokenization Implement** shows tested exercise solutions; learners cannot edit and run their own code.
 - **Positional Encoding Implement** has no separate pseudocode or time-and-space-complexity sections; learners choose between tested implementations rather than editing code.
 - **Self-Attention Implement**, like Positional Encoding, has learners choose between tested implementations rather than edit code; cost is covered in the last lesson, not per lesson.
 - **Multi-Head Attention and Modules 06–08**, like the earlier courses, let learners choose between
   tested implementations rather than edit code.
-- **Modules 01–04 Learn** predate the visual-first standard; see `docs/visual-gap-audit.md`.
+- **Modules 02–04 Learn** still fall short of the visual-first standard in places; see `docs/visual-gap-audit.md`.
 - **Modules 07–08** run a synthetic, untrained model: generated words are meaningless, and greedy
   decoding loops quickly. Cost and latency figures are estimates (large matrix products only;
   an illustrative timing model).

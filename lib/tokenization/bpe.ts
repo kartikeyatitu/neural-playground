@@ -91,7 +91,7 @@ function applyMerge(symbols: readonly string[], left: string, right: string): { 
   return { symbols: result, mergedAt };
 }
 
-interface PairTally {
+export interface PairTally {
   left: string;
   right: string;
   count: number;
@@ -119,6 +119,18 @@ function tallyPairs(sequences: readonly (readonly string[])[], weight: (index: n
   return tallies;
 }
 
+/** True when `a` should be merged before `b`: higher count first, ties broken alphabetically. */
+function ranksBefore(a: PairTally, b: PairTally): boolean {
+  return a.count > b.count || (a.count === b.count && (a.left < b.left || (a.left === b.left && a.right < b.right)));
+}
+
+/** The pair training merges next, or null when there are no pairs. */
+function bestPair(tallies: readonly PairTally[]): PairTally | null {
+  let best: PairTally | null = null;
+  for (const tally of tallies) if (best === null || ranksBefore(tally, best)) best = tally;
+  return best;
+}
+
 export function trainBpe(corpus: string, options: { mode: BpeMode; maxMerges: number }): BpeModel {
   const { mode, maxMerges } = options;
 
@@ -140,16 +152,7 @@ export function trainBpe(corpus: string, options: { mode: BpeMode; maxMerges: nu
   const merges: BpeMerge[] = [];
   while (merges.length < maxMerges) {
     const tallies = tallyPairs(sequences, (index) => frequencies[index] ?? 0);
-    let best: PairTally | null = null;
-    for (const tally of tallies) {
-      if (
-        best === null ||
-        tally.count > best.count ||
-        (tally.count === best.count && (tally.left < best.left || (tally.left === best.left && tally.right < best.right)))
-      ) {
-        best = tally;
-      }
-    }
+    const best = bestPair(tallies);
     if (best === null || best.count < 2) break;
     const { left, right } = best;
     merges.push({ left, right, result: left + right });
@@ -291,4 +294,52 @@ export function bpeTokens(trace: BpeTrace, model: BpeModel): Token[] {
   });
 
   return tokens;
+}
+
+export interface BpeTrainingWord {
+  word: string;
+  count: number;
+}
+
+export interface BpeTrainingStep {
+  /** The merge learned at this step; null for the starting state. */
+  merge: BpeMerge | null;
+  /** Every adjacent pair BEFORE this step's merge, weighted by word counts, in merge order (best first). */
+  pairs: readonly PairTally[];
+  /** Each word's symbols AFTER this step, and the positions that hold the new symbol. */
+  words: readonly { symbols: readonly string[]; count: number; mergedAt: readonly number[] }[];
+  /** The vocabulary after this step: base characters, then merge results in learned order. */
+  vocabulary: readonly string[];
+}
+
+/**
+ * BPE training on explicit (word, count) pairs, recorded step by step for the lesson figures.
+ * Same rule as trainBpe: count adjacent pairs weighted by word frequency, merge the most frequent
+ * (ties alphabetical), stop at `maxMerges` or when no pair occurs at least twice. Character mode,
+ * no pre-tokenization: each word is taken exactly as given.
+ */
+export function bpeTrainingSteps(words: readonly BpeTrainingWord[], maxMerges: number): BpeTrainingStep[] {
+  if (!Number.isInteger(maxMerges) || maxMerges < 0) throw new RangeError(`maxMerges must be a whole number of at least 0, not ${maxMerges}.`);
+  if (words.length === 0 || words.some((w) => w.word.length === 0 || !Number.isInteger(w.count) || w.count < 1)) {
+    throw new RangeError("Give at least one non-empty word, each with a whole-number count of at least 1.");
+  }
+  const counts = words.map((w) => w.count);
+  let sequences: string[][] = words.map((w) => Array.from(w.word));
+  const base = sequences.flat().filter((c, i, all) => all.indexOf(c) === i).sort((a, b) => (a.codePointAt(0) ?? 0) - (b.codePointAt(0) ?? 0));
+  const vocabulary = [...base];
+  const sortPairs = (tallies: PairTally[]) => [...tallies].sort((a, b) => (ranksBefore(a, b) ? -1 : ranksBefore(b, a) ? 1 : 0));
+  const steps: BpeTrainingStep[] = [];
+  let pairs = sortPairs(tallyPairs(sequences, (i) => counts[i] ?? 0));
+  steps.push({ merge: null, pairs, words: sequences.map((symbols, i) => ({ symbols, count: counts[i] ?? 0, mergedAt: [] })), vocabulary: [...vocabulary] });
+  while (steps.length - 1 < maxMerges) {
+    const best = pairs[0];
+    if (!best || best.count < 2) break;
+    const merge: BpeMerge = { left: best.left, right: best.right, result: best.left + best.right };
+    const merged = sequences.map((symbols) => applyMerge(symbols, merge.left, merge.right));
+    sequences = merged.map((m) => m.symbols);
+    if (!vocabulary.includes(merge.result)) vocabulary.push(merge.result);
+    steps.push({ merge, pairs, words: merged.map((m, i) => ({ symbols: m.symbols, count: counts[i] ?? 0, mergedAt: m.mergedAt })), vocabulary: [...vocabulary] });
+    pairs = sortPairs(tallyPairs(sequences, (i) => counts[i] ?? 0));
+  }
+  return steps;
 }
