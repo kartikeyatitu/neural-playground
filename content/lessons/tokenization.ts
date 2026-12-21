@@ -1,4 +1,9 @@
-import type { Lesson } from "./types";
+import { FIG_BPE_TRAINING, FIG_BYTES, FIG_GRANULARITY, FIG_PADDING, FIG_VOCABULARY_SIZE, FIG_WORDPIECE } from "../tokenization/lesson-figures";
+import type { Lesson, LessonBlock } from "./types";
+
+const figure = (f: Extract<LessonBlock, { type: "tokenization" }>["figure"]): LessonBlock => ({ type: "tokenization", figure: f });
+const LAB = "/learn/tokenization/experiment";
+const COURSE = "/learn/tokenization/implement";
 
 /**
  * Learn content for Module 01: Tokenization.
@@ -45,6 +50,7 @@ export const tokenizationLesson: Lesson = {
             ],
           ],
         },
+        figure(FIG_GRANULARITY),
         {
           type: "paragraph",
           text: "Sequence length matters. Attention compares every token with every other token, so its cost grows roughly with the square of the sequence length, and every model has a maximum context length measured in tokens. Most modern language models therefore use subword tokenization as the middle ground.",
@@ -54,6 +60,17 @@ export const tokenizationLesson: Lesson = {
           tone: "note",
           title: "Tokenizers differ between models",
           text: "There is no single universal tokenizer. Each model family ships its own, with its own algorithm, vocabulary and rules, and a model only understands token IDs produced by the tokenizer it was trained with.",
+        },
+        {
+          type: "check",
+          questions: [
+            {
+              question: "A word-level vocabulary meets a word it never saw in training. What happens?",
+              options: ["It is split into smaller known pieces", "It becomes the unknown token, and its content is lost", "The vocabulary grows to include it", "It is spelled out byte by byte"],
+              answer: 1,
+              explanation: "A word-level tokenizer can only output whole words it knows; anything else becomes [UNK]. Subword tokenizers spell unseen words from smaller pieces instead.",
+            },
+          ],
         },
       ],
     },
@@ -124,6 +141,17 @@ export const tokenizationLesson: Lesson = {
           title: "Why token counts matter",
           text: "Because tokens are not words, context limits and API usage are measured in tokens. In English, a common word is often a single token, while rare or long words take several. The ratio varies a lot between languages and tokenizers.",
         },
+        {
+          type: "check",
+          questions: [
+            {
+              question: "Token ID 942 and token ID 9 are…",
+              options: ["identifiers: 942 is not “more” than 9", "quantities: 942 carries more meaning than 9", "frequencies: 942 is rarer than 9", "positions: 942 comes later in the sentence"],
+              answer: 0,
+              explanation: "An ID only selects a row of the embedding table. Its size means nothing on its own.",
+            },
+          ],
+        },
       ],
     },
     {
@@ -142,6 +170,7 @@ export const tokenizationLesson: Lesson = {
             "Real vocabularies range from tens of thousands of entries to a few hundred thousand. GPT-2, for example, has 50,257.",
           ],
         },
+        figure(FIG_VOCABULARY_SIZE),
         {
           type: "paragraph",
           text: "The tokenizer and the model are a matched pair. Swapping in a different tokenizer would map the same text to different IDs, and the model's learned embeddings would no longer line up with them.",
@@ -151,6 +180,18 @@ export const tokenizationLesson: Lesson = {
           tone: "caution",
           title: "Words the vocabulary has never seen",
           text: "A word-level vocabulary has to replace an unseen word with a special unknown token, losing the word entirely. Subword tokenizers instead split it into smaller known pieces, as long as its characters are in the vocabulary. Byte-level tokenizers go one step further: they can always fall back to individual bytes, so any input can be represented.",
+        },
+        { type: "related", items: [{ label: "Browse a vocabulary and compare token counts", href: LAB, kind: "experiment" }, { label: "Implement a vocabulary", href: `${COURSE}#vocabulary`, kind: "implement" }] },
+        {
+          type: "check",
+          questions: [
+            {
+              question: "Doubling a BPE tokenizer's vocabulary usually…",
+              options: ["lengthens sequences, because pieces get smaller", "has no effect on sequence length", "shortens sequences, but adds embedding rows and output logits", "removes the need for an unknown token"],
+              answer: 2,
+              explanation: "More merges mean longer pieces, so fewer tokens per text; each new entry costs a row in the embedding table and an output in the prediction layer.",
+            },
+          ],
         },
       ],
     },
@@ -199,6 +240,7 @@ export const tokenizationLesson: Lesson = {
             ],
           ],
         },
+        figure(FIG_PADDING),
         {
           type: "callout",
           tone: "note",
@@ -212,6 +254,18 @@ export const tokenizationLesson: Lesson = {
         {
           type: "paragraph",
           text: "Because special tokens carry structure, applications should decide deliberately how special-token strings in user input are handled, typically by treating them as plain text. Otherwise a user might, for example, fake the end of a message.",
+        },
+        { type: "related", items: [{ label: "Implement special tokens", href: `${COURSE}#special-tokens`, kind: "implement" }] },
+        {
+          type: "check",
+          questions: [
+            {
+              question: "Why does the attention mask hold 0 at padding positions?",
+              options: ["Padding tokens have ID 0", "So attention ignores filler that was added only to equalise lengths", "To mark the end of the sentence", "So the model predicts the padding"],
+              answer: 1,
+              explanation: "Padding exists only to make a batch rectangular. A 0 in the mask stops real tokens from attending to it. (In this toy vocabulary [PAD] happens to be ID 0, but the mask, not the ID, is what hides it.)",
+            },
+          ],
         },
       ],
     },
@@ -237,16 +291,7 @@ export const tokenizationLesson: Lesson = {
           type: "paragraph",
           text: "A tiny worked example: the corpus contains five words with these counts: `hug` ×10, `pug` ×5, `pun` ×12, `bun` ×4 and `hugs` ×5. The starting vocabulary is the seven characters `b`, `g`, `h`, `n`, `p`, `s` and `u`.",
         },
-        {
-          type: "table",
-          caption: "The first three BPE merges on the toy corpus",
-          columns: ["Step", "Most frequent pair", "Count", "Corpus after the merge"],
-          rows: [
-            ["1", "`u` + `g` → `ug`", "20", "h·ug, p·ug, p·u·n, b·u·n, h·ug·s"],
-            ["2", "`u` + `n` → `un`", "16", "h·ug, p·ug, p·un, b·un, h·ug·s"],
-            ["3", "`h` + `ug` → `hug`", "15", "hug, p·ug, p·un, b·un, hug·s"],
-          ],
-        },
+        figure(FIG_BPE_TRAINING),
         {
           type: "paragraph",
           text: "In step 1, `u` + `g` appears in `hug`, `pug` and `hugs`, so its count is 10 + 5 + 5 = 20. To encode a new word, split it into base symbols and apply the learned merges in the order they were learned. With these three merges, `bug` becomes `b` + `ug`, and `hugs` becomes `hug` + `s`.",
@@ -257,9 +302,33 @@ export const tokenizationLesson: Lesson = {
           title: "The limits of a character vocabulary",
           text: "The word `mug` contains `m`, which is not in this toy vocabulary, so it cannot be fully encoded and would need an unknown token. Byte-level BPE, used by GPT-2 and many later models, avoids this by starting from the 256 possible byte values instead of characters, so any text can be encoded.",
         },
+        figure(FIG_BYTES),
         {
           type: "paragraph",
           text: "BPE is one common approach, not the only one. WordPiece, used by BERT, also merges pairs but chooses them by how much they improve a likelihood score rather than by raw frequency. The Unigram method, available in the SentencePiece library and used by models such as T5, starts from a large vocabulary and removes the least useful pieces. Different methods can split the same text differently.",
+        },
+        {
+          type: "paragraph",
+          text: "WordPiece also differs at encoding time. Instead of replaying merges, BERT's tokenizer takes the longest piece of the word that is in the vocabulary, then continues from where it stopped, marking continuation pieces with `##`. If no piece matches at some point, the whole word becomes `[UNK]`.",
+        },
+        figure(FIG_WORDPIECE),
+        { type: "related", items: [{ label: "Step through BPE, WordPiece and Unigram on your own text", href: LAB, kind: "experiment" }, { label: "Implement BPE training", href: `${COURSE}#bpe-training`, kind: "implement" }, { label: "Implement WordPiece", href: `${COURSE}#wordpiece`, kind: "implement" }] },
+        {
+          type: "check",
+          questions: [
+            {
+              question: "In BPE training, which pair is merged next?",
+              options: ["The pair that appears in the most distinct words", "The adjacent pair with the highest count, weighting each word by its frequency", "The longest pair", "The pair whose merge improves a likelihood score most"],
+              answer: 1,
+              explanation: "Classic BPE counts adjacent pairs across the corpus, each word counted as often as it occurs. Choosing by likelihood improvement is WordPiece's training rule.",
+            },
+            {
+              question: "How many UTF-8 bytes does the emoji 🙂 take?",
+              options: ["1", "2", "3", "4"],
+              answer: 3,
+              explanation: "Characters outside the Basic Multilingual Plane take four bytes: one lead byte and three continuation bytes.",
+            },
+          ],
         },
       ],
     },
@@ -343,6 +412,18 @@ export const tokenizationLesson: Lesson = {
         {
           type: "paragraph",
           text: "Decoding runs the pipeline backwards: IDs become tokens, special tokens are usually dropped, and the pieces are joined back into text.",
+        },
+        { type: "related", items: [{ label: "Run the full pipeline on your own text", href: LAB, kind: "experiment" }, { label: "Implement encoding and decoding", href: `${COURSE}#encoding-decoding`, kind: "implement" }] },
+        {
+          type: "check",
+          questions: [
+            {
+              question: "Which step replaces each token with an integer?",
+              options: ["Normalisation", "Pre-tokenisation", "Subword segmentation", "Vocabulary lookup"],
+              answer: 3,
+              explanation: "Segmentation decides the pieces; vocabulary lookup turns each piece into its ID.",
+            },
+          ],
         },
       ],
     },

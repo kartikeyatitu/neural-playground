@@ -102,6 +102,9 @@ export function decodeStep(id: number, cache: KvCache, model: ArchitectureModel)
   const table = model.embeddings.table;
   if (!Number.isInteger(id) || id < 0 || id >= table.length) throw new AttentionError("shape-mismatch", `Token id ${id} is not in the vocabulary of ${table.length} entries.`);
   const position = cacheLength(cache);
+  if (!cache.layers.every((l) => l.keys.length === position && l.values.length === position)) {
+    throw new AttentionError("shape-mismatch", `Every layer must cache the same ${position} positions, with one value row per key row.`);
+  }
   const d = table[0]?.length ?? 0;
   const pe = createSinusoidalEncoding(position, d);
   let x: number[][] = [(table[id] ?? []).map((v, j) => v + (pe[j] ?? 0))]; // [1 × d]: this token only

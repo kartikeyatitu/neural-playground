@@ -3,7 +3,10 @@
 import { Fragment, useState, type ReactNode } from "react";
 import { formatCell, percent } from "@/components/attention/format";
 import { GroupedTensor, MathText, MhFigure, PlayerControls, Scroll, ToggleGroup, usePlayer } from "@/components/multi-head/ui";
-import type { DiagramNode, DistributionVariant, FigureVector, LlmFigure, Tone } from "@/content/llm/figure-types";
+import type { DiagramNode, DistributionVariant, FigureVector, LlmFigure } from "@/content/llm/figure-types";
+import { TONES } from "./tones";
+
+export { TONES };
 
 /**
  * The figures of Modules 06–08. They draw data computed in content/<module>/lesson-figures.ts and
@@ -11,17 +14,6 @@ import type { DiagramNode, DistributionVariant, FigureVector, LlmFigure, Tone } 
  * toggles, tensors, MathText), so notation, motion and accessibility behave the same everywhere.
  */
 
-export const TONES: Record<Tone, { hex: string; text: string; border: string }> = {
-  input: { hex: "#cbd5e1", text: "text-slate-300", border: "border-slate-400" },
-  attention: { hex: "#38bdf8", text: "text-sky-300", border: "border-sky-400" },
-  ffn: { hex: "#a78bfa", text: "text-violet-300", border: "border-violet-400" },
-  norm: { hex: "#2dd4bf", text: "text-teal-300", border: "border-teal-400" },
-  residual: { hex: "#fbbf24", text: "text-amber-300", border: "border-amber-400" },
-  output: { hex: "#34d399", text: "text-emerald-300", border: "border-emerald-400" },
-  logits: { hex: "#fb7185", text: "text-rose-300", border: "border-rose-400" },
-  cache: { hex: "#fb923c", text: "text-orange-300", border: "border-orange-400" },
-  muted: { hex: "#64748b", text: "text-slate-400", border: "border-slate-500" },
-};
 
 const num = (v: number, digits = 2) => formatCell(v, Number.isInteger(v) ? 0 : digits);
 const optional = (note?: string) => (note ? { note } : {});

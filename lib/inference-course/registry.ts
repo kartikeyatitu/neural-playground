@@ -14,7 +14,7 @@ import type { CandidateExercise, CourseTest, RunnerOutput, RunnerSpec } from "..
 import { illustrativeTimeline, kvCacheBytes, latencyMetrics, stepMultiplications } from "../inference/cost";
 import { MAX_CONTEXT, generate } from "../inference/generate";
 import { appendToCache, cacheLength, createKvCache, decodeStep, prefill } from "../inference/kv-cache";
-import { applyRepetitionPenalty, applyTemperature, chooseNextToken, greedyToken, logitsToProbabilities, rankTokens, renormalise, sampleIndex, topKFilter, topPFilter } from "../inference/sampling";
+import { allowedProbabilities, applyRepetitionPenalty, applyTemperature, chooseNextToken, greedyToken, logitsToProbabilities, rankTokens, sampleIndex, topKFilter, topPFilter } from "../inference/sampling";
 import { seededRandom } from "../transformer/random";
 import {
   appendV1,
@@ -271,7 +271,7 @@ export const LI_RUNNERS: Readonly<Record<LiCourseLessonId, RunnerSpec>> = {
       return attempt(() => {
         const allowed = z.value.map((_, i) => !s.value.includes(i));
         const token = greedyToken(z.value, allowed);
-        return [{ label: "greedy token (index)", value: String(token) }, { label: "its logit", value: num(z.value[token] ?? 0) }, { label: "its probability", value: `${(100 * (renormalise(logitsToProbabilities(z.value), allowed)[token] ?? 0)).toFixed(1)}%` }];
+        return [{ label: "greedy token (index)", value: String(token) }, { label: "its logit", value: num(z.value[token] ?? 0) }, { label: "its probability", value: `${(100 * (allowedProbabilities(z.value, allowed)[token] ?? 0)).toFixed(1)}%` }];
       });
     },
   },
@@ -616,6 +616,7 @@ export const LI_EXERCISES: Readonly<Record<LiCourseLessonId, CandidateExercise>>
       { call: "topP([0.5, 0.3, 0.15, 0.05], 0.6)", args: [[0.5, 0.3, 0.15, 0.05], 0.6], expected: { kind: "value", value: [true, true, false, false] }, why: "0.3 crosses 0.6 and is kept." },
       { call: "topP([0.1, 0.6, 0.3], 0.7)", args: [[0.1, 0.6, 0.3], 0.7], expected: { kind: "value", value: [false, true, true] }, why: "Sorted: 0.6, then 0.3." },
       { call: "topP([0.9, 0.1], 0.01)", args: [[0.9, 0.1], 0.01], expected: { kind: "value", value: [true, false] }, why: "At least one token." },
+      { call: "topP([0.6, 0.4], 1e-12)", args: [[0.6, 0.4], 1e-12], expected: { kind: "value", value: [true, false] }, why: "Even a tiny p keeps the top token." },
     ],
     candidates: [
       { id: "v1", snippet: "top-p-v1", run: (a) => topPV1(v(a, 0), n(a, 1)), bug: "Stops BEFORE the crossing token: the kept mass can stay below p, and a tiny p keeps nothing." },

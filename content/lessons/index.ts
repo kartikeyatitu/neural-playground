@@ -102,6 +102,7 @@ function blockText(block: LessonBlock): string[] {
       return [block.caption, block.note, ...block.variants.flatMap((variant) => [variant.label, ...variant.tokens])];
     case "multiHead":
     case "llm":
+    case "tokenization":
       // Figures: the caption and note are read; numbers and labels are glanced at.
       return [block.figure.caption, block.figure.note ?? ""];
   }

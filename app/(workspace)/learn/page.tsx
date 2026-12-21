@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ModuleCard } from "@/components/dashboard/ModuleCard";
+import { CurriculumMap } from "@/components/learn/CurriculumMap";
 import { moduleHref } from "@/content/module-registry";
 import { learningModules } from "@/content/modules";
 
@@ -39,6 +40,8 @@ export default function LearnPage() {
           ))}
         </ol>
       </section>
+
+      <CurriculumMap />
     </div>
   );
 }

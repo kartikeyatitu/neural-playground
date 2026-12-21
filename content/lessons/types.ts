@@ -7,6 +7,7 @@
 import type { QuizQuestion } from "../implement/types";
 import type { LlmFigure } from "../llm/figure-types";
 import type { MultiHeadFigure } from "../multi-head-attention/figure-types";
+import type { TokenizationFigure } from "../tokenization/figure-types";
 import type { ModuleId } from "../modules";
 
 /** One token in an example. `text` keeps its real spacing, e.g. " cat" with a leading space. */
@@ -251,6 +252,11 @@ export type LessonBlock =
       /** A figure of Modules 06–08 (components/llm): data computed by the module libraries, drawn by the figure. */
       type: "llm";
       figure: LlmFigure;
+    }
+  | {
+      /** A Tokenization figure (components/tokenization): data computed by lib/tokenization, drawn by the figure. */
+      type: "tokenization";
+      figure: TokenizationFigure;
     };
 
 /** A matrix as displayed: name, row and column labels, values; −Infinity marks a masked entry. */

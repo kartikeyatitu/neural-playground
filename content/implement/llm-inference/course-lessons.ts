@@ -9,7 +9,7 @@ import { num, row } from "../../../lib/attention-course/runtime";
 import { illustrativeTimeline, kvCacheBytes, latencyMetrics, stepMultiplications } from "../../../lib/inference/cost";
 import { generate } from "../../../lib/inference/generate";
 import { appendToCache, cacheLength, createKvCache, decodeStep, prefill } from "../../../lib/inference/kv-cache";
-import { applyRepetitionPenalty, applyTemperature, greedyToken, logitsToProbabilities, rankTokens, renormalise, sampleIndex, topKFilter, topPFilter } from "../../../lib/inference/sampling";
+import { allowedProbabilities, applyRepetitionPenalty, applyTemperature, greedyToken, logitsToProbabilities, rankTokens, sampleIndex, topKFilter, topPFilter } from "../../../lib/inference/sampling";
 import type { LiCourseLessonId } from "../../../lib/inference-course/registry";
 import { seededRandom } from "../../../lib/transformer/random";
 import { llmInferenceLesson } from "../../lessons/llm-inference";
@@ -51,7 +51,7 @@ const ALLOWED = VOCAB.map((_, i) => !SUPPRESS.includes(i));
 const Z = NEXT_LOGITS;
 const MAX = Math.max(...Z);
 const P_ALL = logitsToProbabilities(Z);
-const P = renormalise(P_ALL, ALLOWED);
+const P = allowedProbabilities(Z, ALLOWED);
 const RANKED = rankTokens(P);
 const name = (i: number) => VOCAB[i] ?? "?";
 const GREEDY = greedyToken(Z, ALLOWED);
@@ -194,7 +194,7 @@ const TEMPERATURE: Content = {
   id: "temperature",
   objectives: ["Divide logits by T before softmax.", "Predict whether a temperature sharpens or flattens.", "Refuse T ≤ 0 and use greedy decoding instead."],
   concept: [
-    "softmax(z / T) scales every logit difference by 1/T. Below 1 the differences grow and the top token gains; above 1 they shrink towards a uniform distribution. The ranking never changes.",
+    "softmax(z / T) scales every logit difference by 1/T. Below 1 the differences grow and the top token gains (tokens tied for the top logit share it equally); above 1 they shrink towards a uniform distribution. The ranking never changes. A low temperature is still sampling, so it is not guaranteed to be deterministic.",
     "T must be a finite number above 0. T = 0 would divide by zero and a negative T would reverse the ranking; the library refuses both with `invalid-scale`, and greedy decoding is a separate strategy.",
   ],
   connection: "The Learn lesson's “Temperature” section plots probabilities against T; the lab's softmax explorer applies any of seven temperatures to logits you type.",
@@ -216,7 +216,7 @@ const TEMPERATURE: Content = {
     caption: "applyTemperature(z, 0.5), then softmax",
     steps: [
       { line: "if (!Number.isFinite(temperature) || temperature <= 0) {", title: "Check T", note: "0.5 is accepted.", tensors: [], values: [{ label: "T", value: "0.5" }] },
-      { line: "return logits.map((z) => z / temperature);", title: "Scale", note: "Differences double.", tensors: [vrow("z", Z, VOCAB, {}, 2), vrow("z / 0.5", applyTemperature(Z, 0.5), VOCAB, {}, 2)] },
+      { line: "const scaled = logits.map((z) => z / temperature);", title: "Scale", note: "Differences double.", tensors: [vrow("z", Z, VOCAB, {}, 2), vrow("z / 0.5", applyTemperature(Z, 0.5), VOCAB, {}, 2)] },
       { line: "assertLogits(logits);", title: "Validate", note: "Before scaling, the logits are checked like everywhere else.", tensors: [vrow("p at T = 0.5", PT(0.5))] },
     ],
   },
@@ -226,7 +226,8 @@ const TEMPERATURE: Content = {
     { snippet: "temperature", line: "assertLogits(logits);", explanation: "Finite input." },
     { snippet: "temperature", line: "if (!Number.isFinite(temperature) || temperature <= 0) {", explanation: "Rejects 0, negatives, NaN and ∞ in one condition." },
     { snippet: "temperature", line: "throw new AttentionError(\"invalid-scale\"", explanation: "The message points to greedy decoding." },
-    { snippet: "temperature", line: "return logits.map((z) => z / temperature);", explanation: "Pure: a new array." },
+    { snippet: "temperature", line: "const scaled = logits.map((z) => z / temperature);", explanation: "Pure: a new array." },
+    { snippet: "temperature", line: "if (!scaled.every((z) => Number.isFinite(z))) {", explanation: "A tiny T can overflow z / T to ±∞; that is refused with a clear reason instead of producing an invalid distribution." },
     { snippet: "temperature-v1", line: "return stable(z.map((v) => v / t));", explanation: "The exercise's correct version: scale, then softmax." },
   ],
   sharedCode: [],
@@ -281,7 +282,7 @@ const TOP_K: Content = {
     caption: "topKFilter(p, 3)",
     steps: [
       { line: "assertDistribution(probabilities);", title: "Check the input", note: "Non-negative and summing to 1.", tensors: [vrow("p", P)] },
-      { line: "const keepSet = rankTokens(probabilities).slice(0, k);", title: "The 3 most probable", note: RANKED.slice(0, 3).map(name).join(", "), tensors: [] },
+      { line: ".filter((i) => (probabilities[i] ?? 0) > 0)", title: "The 3 most probable", note: RANKED.slice(0, 3).map(name).join(", "), tensors: [] },
       { line: "const kept = probabilities.map((_, i) => keepSet.includes(i));", title: "Flags", note: "", tensors: [vrow("kept", K3.kept.map((k) => (k ? 1 : 0)), VOCAB, {}, 0)] },
       { line: "return { kept, probabilities: renormalise(probabilities, kept) };", title: "Renormalise", note: "Sums to 1 again.", tensors: [vrow("p′", K3.probabilities)] },
     ],
@@ -293,7 +294,8 @@ const TOP_K: Content = {
   ],
   walkthrough: [
     { snippet: "top-k", line: "if (!Number.isInteger(k) || k < 1)", explanation: "k is a whole number of at least 1." },
-    { snippet: "top-k", line: "const keepSet = rankTokens(probabilities).slice(0, k);", explanation: "slice past the end is safe: k ≥ V keeps all." },
+    { snippet: "top-k", line: "const keepSet = rankTokens(probabilities)", explanation: "Sorted by probability, ties by index." },
+    { snippet: "top-k", line: ".filter((i) => (probabilities[i] ?? 0) > 0)", explanation: "A token with probability 0 (for example a suppressed one) is never kept, even when k is larger than the number of possible tokens." },
     { snippet: "renormalise", line: "const total = probabilities.reduce((sum, p, i) => sum + (keep[i] ? p : 0), 0);", explanation: "The kept mass." },
     { snippet: "renormalise", line: "if (!(total > 0)) throw", explanation: "`!(x > 0)` also catches NaN." },
     { snippet: "renormalise", line: "return probabilities.map((p, i) => (keep[i] ? p / total : 0));", explanation: "Filtered tokens become exactly 0." },
@@ -349,8 +351,8 @@ const TOP_P: Content = {
     caption: "topPFilter(p, 0.75)",
     steps: [
       { line: "for (const index of rankTokens(probabilities)) {", title: "Sorted order", note: RANKED.slice(0, 4).map(name).join(" → "), tensors: [vrow("p", P)] },
-      { line: "if (mass >= p - PROBABILITY_TOLERANCE) break;", title: "Reached p?", note: "Checked BEFORE adding the next token.", tensors: [] },
-      { line: "kept[index] = true;", title: "Keep it", note: "Including the token that crosses p.", tensors: [vrow("kept", NUC.kept.map((k) => (k ? 1 : 0)), VOCAB, {}, 0)] },
+      { line: "kept[index] = true;", title: "Keep it", note: "Every visited token is kept, including the one that crosses p.", tensors: [vrow("kept", NUC.kept.map((k) => (k ? 1 : 0)), VOCAB, {}, 0)] },
+      { line: "if (mass >= p - PROBABILITY_TOLERANCE) break;", title: "Reached p?", note: "Checked AFTER adding the token, so at least one token is always kept.", tensors: [] },
       { line: "return { kept, probabilities: renormalise(probabilities, kept), mass };", title: "Renormalise", note: `Divided by ${num(NUC.mass)}.`, tensors: [vrow("p′", NUC.probabilities)] },
     ],
   },
@@ -359,13 +361,14 @@ const TOP_P: Content = {
   walkthrough: [
     { snippet: "top-p", line: "if (!Number.isFinite(p) || p <= 0 || p > 1)", explanation: "p is in (0, 1]." },
     { snippet: "top-p", line: "const kept = probabilities.map(() => false);", explanation: "Start with nothing kept." },
-    { snippet: "top-p", line: "if (mass >= p - PROBABILITY_TOLERANCE) break;", explanation: "The stop test comes first, so the crossing token is still added." },
-    { snippet: "top-p", line: "mass += probabilities[index] ?? 0;", explanation: "Running total in sorted order." },
+    { snippet: "top-p", line: "if (probability === 0) break;", explanation: "Sorted order: once a probability is 0, every later one is too; such tokens can never be drawn." },
+    { snippet: "top-p", line: "mass += probability;", explanation: "Running total in sorted order." },
+    { snippet: "top-p", line: "if (mass >= p - PROBABILITY_TOLERANCE) break;", explanation: "Keep first, then test: the crossing token is kept and, for any p > 0, at least one token survives." },
     { snippet: "top-p", line: "return { kept, probabilities: renormalise(probabilities, kept), mass };", explanation: "The mass is returned for display and tests." },
   ],
   sharedCode: [{ snippet: "renormalise", caption: "renormalise" }],
   concepts: [
-    { name: "Loop order matters", why: "Test-then-add includes the crossing token; add-then-test would exclude it." },
+    { name: "Loop order matters", why: "Keep-then-test includes the crossing token and never keeps nothing; testing first would keep nothing when p is below the tolerance." },
     { name: "Floating-point tolerance", why: "Sums of doubles rarely hit p exactly." },
     { name: "for … of with break", why: "Stops as soon as the nucleus is complete." },
   ],
@@ -476,7 +479,7 @@ const PENALTY: Content = {
     { label: "history", working: "“<bos> the cat ran”", result: row(HISTORY) },
     { label: "logits", working: "", result: row(Z) },
     { label: "penalised, θ = 2", working: "seen tokens move down", result: row(PEN) },
-    { label: "p(“ran”) before / after", working: "", result: `${pct(P[ids(["ran"])[0] ?? 0] ?? 0)} / ${pct(renormalise(logitsToProbabilities(PEN), ALLOWED)[ids(["ran"])[0] ?? 0] ?? 0)}` },
+    { label: "p(“ran”) before / after", working: "", result: `${pct(P[ids(["ran"])[0] ?? 0] ?? 0)} / ${pct(allowedProbabilities(PEN, ALLOWED)[ids(["ran"])[0] ?? 0] ?? 0)}` },
     { label: "θ = 0", working: "", result: errorText(() => applyRepetitionPenalty(Z, HISTORY, 0)) },
   ],
   trace: {
@@ -564,8 +567,10 @@ const LOOP: Content = {
     { snippet: "generate", line: "if (prompt.length >= MAX_CONTEXT) throw", explanation: "No room left to generate." },
     { snippet: "generate", line: "const first = prefill(tokens, model);", explanation: "Cached path: one parallel pass over the prompt." },
     { snippet: "generate", line: "const choice = chooseNextToken(logits, tokens, options.decoding, random);", explanation: "The whole history is passed, for the penalty." },
-    { snippet: "choose-next-token", line: "const allowed = penalised.map((_, i) => !suppressed.includes(i));", explanation: "Suppression as a mask." },
-    { snippet: "choose-next-token", line: "if (strategy.topK !== undefined) ({ kept, probabilities: final } = topKFilter(final, strategy.topK));", explanation: "Destructuring assignment to existing variables needs parentheses." },
+    { snippet: "choose-next-token", line: "const allowed = suppressionMask(penalised.length, options.suppressTokens ?? []);", explanation: "Suppression as a validated mask: unknown ids and a fully suppressed vocabulary are refused." },
+    { snippet: "choose-next-token", line: "let final = allowedProbabilities(scaled, allowed);", explanation: "Softmax over the allowed tokens only, in logit space, so suppression cannot underflow the rest to 0." },
+    { snippet: "choose-next-token", line: "if (strategy.topK !== undefined) ({ kept: topK, probabilities: final } = topKFilter(final, strategy.topK));", explanation: "Destructuring assignment to existing variables needs parentheses; each stage keeps its own flags." },
+    { snippet: "choose-next-token", line: "const kept = allowed.map((ok, i) => ok && (topK?.[i] ?? true) && (topP?.[i] ?? true));", explanation: "kept = allowed AND inside every filter that ran." },
     { snippet: "generate", line: "const next = decodeStep(choice.token, cache, model);", explanation: "Cached path: only the new token is processed." },
   ],
   sharedCode: [],

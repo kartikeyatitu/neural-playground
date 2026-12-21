@@ -6,7 +6,7 @@ import { seededRandom } from "../transformer/random";
 import { generationMultiplications, illustrativeTimeline, kvCacheBytes, latencyMetrics, stepMultiplications } from "./cost";
 import { MAX_CONTEXT, generate } from "./generate";
 import { appendToCache, cacheLength, createKvCache, decodeStep, prefill } from "./kv-cache";
-import { applyRepetitionPenalty, applyTemperature, chooseNextToken, greedyToken, logitsToProbabilities, sampleIndex, topKFilter, topPFilter } from "./sampling";
+import { allowedProbabilities, applyRepetitionPenalty, applyTemperature, chooseNextToken, greedyToken, logitsToProbabilities, renormalise, sampleIndex, suppressionMask, topKFilter, topPFilter, type DecodingOptions } from "./sampling";
 
 const closeTo = (a: readonly number[], b: readonly number[], tolerance = 1e-10) => {
   expect(a).toHaveLength(b.length);
@@ -244,5 +244,90 @@ describe("cost and latency", () => {
     expect(problemOf(() => latencyMetrics([100, 90]))).toBe("invalid-scale");
     const times = illustrativeTimeline(100, 3, { prefillMsPerToken: 1, decodeMsPerStep: 20, decodeMsPerContextToken: 0.1 });
     closeTo(times, [120, 150.1, 180.3], 1e-9);
+  });
+});
+
+describe("stabilization regressions (V1 review)", () => {
+  const sample = (extra: Partial<{ topK: number; topP: number; temperature: number }> = {}): DecodingOptions["strategy"] => ({ kind: "sample", temperature: 1, ...extra });
+
+  it("A: kept flags never mark a suppressed token, even when k exceeds the allowed tokens", () => {
+    const c = chooseNextToken([5, 1, 2], [], { strategy: sample({ topK: 3 }), suppressTokens: [0] }, () => 0.5);
+    expect(c.kept).toEqual([false, true, true]); // was [true, true, true]
+    expect(c.stages.allowed).toEqual([false, true, true]);
+    expect(c.stages.topK).toEqual([false, true, true]);
+    expect(c.stages.topP).toBeNull();
+    expect(topKFilter([0, 0.25, 0.75], 3).kept).toEqual([false, true, true]);
+  });
+
+  it("A: kept is the AND of every stage that ran, and only kept tokens carry probability", () => {
+    const c = chooseNextToken([3, 2.5, 2, 1, 0], [], { strategy: sample({ topK: 3, topP: 0.5 }), suppressTokens: [1] }, () => 0.3);
+    c.kept.forEach((k, i) => expect(k).toBe((c.stages.allowed[i] ?? false) && (c.stages.topK?.[i] ?? true) && (c.stages.topP?.[i] ?? true)));
+    c.final.forEach((p, i) => expect(p > 0).toBe(c.kept[i]));
+    expect(sum(c.final)).toBeCloseTo(1, 12);
+  });
+
+  it("B: top-p keeps at least one token for any p > 0, including p below the tolerance", () => {
+    expect(topPFilter([0.6, 0.4], 1e-10).kept).toEqual([true, false]); // used to throw fully-masked
+    expect(topPFilter([0.6, 0.4], Number.MIN_VALUE).kept).toEqual([true, false]);
+    expect(topPFilter([0, 0.4, 0.6], 1).kept).toEqual([false, true, true]); // a zero-probability token is never kept
+  });
+
+  it("C: suppression is exact even when the suppressed token's logit underflows the others", () => {
+    const c = chooseNextToken([1000, 0, 0], [], { strategy: sample(), suppressTokens: [0] }, () => 0.5); // used to throw
+    expect(c.final).toEqual([0, 0.5, 0.5]);
+    closeTo(allowedProbabilities([1000, 0, Math.log(3)], [false, true, true]), [0, 0.25, 0.75], 1e-15);
+    // equal to "softmax, then renormalise" whenever that does not underflow
+    const z = [1.5, -0.3, 2.2, 0.4];
+    const allowed = [true, false, true, true];
+    allowedProbabilities(z, allowed).forEach((p, i) => expect(p).toBeCloseTo(renormalise(logitsToProbabilities(z), allowed)[i] ?? 0, 14));
+  });
+
+  it("D: a fully suppressed vocabulary is refused with a clear reason, for greedy and sampling", () => {
+    for (const strategy of [{ kind: "greedy" } as const, sample()]) {
+      expect(problemOf(() => chooseNextToken([1, 2], [], { strategy, suppressTokens: [0, 1] }, () => 0.5))).toBe("fully-masked");
+    }
+    expect(() => suppressionMask(2, [0, 1])).toThrow(/Every token is suppressed/);
+  });
+
+  it("E: a temperature so small that z / T overflows is refused, not turned into an invalid distribution", () => {
+    expect(problemOf(() => applyTemperature([1e308, 0], 0.5))).toBe("invalid-scale"); // used to return Infinity
+    expect(problemOf(() => chooseNextToken([1e308, 0], [], { strategy: sample({ temperature: 0.5 }) }, () => 0.5))).toBe("invalid-scale");
+    const tiny = chooseNextToken([2, 1], [], { strategy: sample({ temperature: 1e-300 }) }, () => 0.5); // finite: still a distribution
+    expect(tiny.final).toEqual([1, 0]);
+    const huge = chooseNextToken([2, 1, 0], [], { strategy: sample({ temperature: 1e300 }) }, () => 0.5);
+    huge.final.forEach((p) => expect(p).toBeCloseTo(1 / 3, 12));
+  });
+
+  it("F: suppressed ids outside the vocabulary are refused", () => {
+    expect(problemOf(() => chooseNextToken([2, 1], [], { strategy: { kind: "greedy" }, suppressTokens: [7] }, () => 0.5))).toBe("shape-mismatch");
+    expect(problemOf(() => suppressionMask(3, [-1]))).toBe("shape-mismatch");
+  });
+
+  it("suppressed tokens are never drawn, whatever u is", () => {
+    const options: DecodingOptions = { strategy: sample({ temperature: 2 }), suppressTokens: [0, 2] };
+    for (let k = 0; k < 200; k++) expect([0, 2]).not.toContain(chooseNextToken([4, 1, 4, 0.5], [], options, () => k / 200).token);
+  });
+
+  it("G: with tied maxima, low temperature splits the mass between them rather than becoming one-hot", () => {
+    const p = logitsToProbabilities(applyTemperature([3, 3, 0], 0.01));
+    expect(p[0]).toBeCloseTo(0.5, 12);
+    expect(p[1]).toBeCloseTo(0.5, 12);
+    expect(greedyToken([3, 3, 0])).toBe(0); // greedy still picks one, by its tie rule
+  });
+
+  it("H: a cache whose layers hold different numbers of positions is refused, not decoded at a wrong position", () => {
+    const { cache } = prefill(ids(["<bos>", "the", "cat"]), MODEL);
+    const [first, second] = cache.layers;
+    if (!first || !second) throw new Error("the model has two layers");
+    const shortLayer = { layers: [first, { keys: second.keys.slice(0, 2), values: second.values.slice(0, 2) }] };
+    expect(problemOf(() => decodeStep(3, shortLayer, MODEL))).toBe("shape-mismatch");
+    const unevenRows = { layers: [{ keys: first.keys, values: first.values.slice(0, 2) }, second] };
+    expect(problemOf(() => decodeStep(3, unevenRows, MODEL))).toBe("shape-mismatch");
+    expect(decodeStep(3, cache, MODEL).logits).toHaveLength(12); // a consistent cache still decodes
+  });
+
+  it("top-p at exact boundaries: p = 1 keeps every non-zero token, and p equal to a cumulative sum stops there", () => {
+    expect(topPFilter([0.5, 0.3, 0.2, 0], 1).kept).toEqual([true, true, true, false]);
+    expect(topPFilter([0.5, 0.3, 0.2], 0.8).kept).toEqual([true, true, false]);
   });
 });
