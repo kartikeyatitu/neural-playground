@@ -211,9 +211,9 @@ everywhere it appears.
 
 ### Gaps against this standard
 
-- **Tokenization Learn** gained six computed figures and seven knowledge-check questions on
-  `feature/v1-final-polish` (not yet merged). It still has no Unigram figure (the Experiment has one).
-- **Embeddings Learn** gained seven knowledge checks on `feature/v1-final-polish` (not yet merged);
+- **Tokenization Learn** gained six computed figures and seven knowledge-check questions in
+  PR #10. It still has no Unigram figure (the Experiment has one).
+- **Embeddings Learn** gained seven knowledge checks in PR #10;
   its training and static-versus-contextual figures are still proposals.
 - **Embeddings Experiment** has no explorer for training or positional embeddings; both are taught in its Implement lessons.
 - **Tokenization Implement** shows tested exercise solutions; learners cannot edit and run their own code.

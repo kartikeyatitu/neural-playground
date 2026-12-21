@@ -1,12 +1,11 @@
 # Neural Playground: product and technical report
 
-As of 20 December 2026. Live at https://neural-playground-self.vercel.app; the live site reflects `main`.
-Repository: `kartikeyatitu/neural-playground` (private). Nine pull requests merged into `main`.
+As of 21 December 2026. Live at https://neural-playground-self.vercel.app; the live site reflects `main`.
+Repository: `kartikeyatitu/neural-playground` (private). Ten pull requests merged into `main`.
 **V1 is complete and released:** all 8 modules and all 24 Learn, Experiment and Implement experiences are live
-(PR #9, merge commit `6a8a2af`). A stabilization pass (branch `fix/v1-final-stabilization`) corrects inference
-sampling edge cases and lesson wording; a final polish branch (`feature/v1-final-polish`, built on it, also
-unmerged) adds Tokenization figures, knowledge checks and a curriculum map. Neither is deployed yet; see the
-quality status.
+(PR #9, merge commit `6a8a2af`). A final stabilization and polish pass (PR #10, merge commit `8dfd993`, live)
+corrects inference sampling edge cases and lesson wording, and adds Tokenization figures, knowledge checks
+and a curriculum map; see the quality status.
 
 This report gives an AI assistant or a new collaborator enough context to plan and build the next modules.
 
@@ -426,12 +425,12 @@ scripts/check-figure-layout.mjs  overlap, containment, wrapping and SVG-text aud
   - Cached and uncached decoding agree within 10⁻¹⁰; GPT-2 small's 7,087,872 parameters per block and 124,439,808 in total are reproduced.
   - With every module on its own route folder, the generic `[moduleId]` route prerenders a reserved placeholder (`genericRouteModuleIds`) because Cache Components requires at least one parameter; it renders the 404 page.
 
-- **Stabilization (`fix/v1-final-stabilization`, not yet merged):** see `docs/v1-stabilization-report.md` for the defects fixed in `lib/inference/sampling.ts` and the regression tests.
+- **Stabilization (PR #10, live):** see `docs/v1-stabilization-report.md` for the defects fixed in `lib/inference/sampling.ts` and the regression tests.
   - 1,797 tests in 91 files pass; `npm run typecheck`, `npm run lint`, `npm run build` (35 static pages) and `git diff --check` exit 0.
   - All 26 routes return 200 and render without overflow, console errors or preview banners at 1440, 834 and 390 px; all 26 internal link targets return 200.
   - The LLM Inference Learn page, 7 explorers and 13 Implement pages have 0 layout problems at the three widths.
 
-- **Final polish (`feature/v1-final-polish`, not yet merged or deployed):** see `docs/visual-gap-audit.md`.
+- **Final polish (PR #10, live):** see `docs/visual-gap-audit.md`.
   - One more defect fixed: `decodeStep` accepted a KV cache whose layers held different numbers of positions and decoded at a wrong position; it now refuses it (`shape-mismatch`), with a regression test.
   - Tokenization Learn: six computed figures (granularity, vocabulary size, padding and mask, BPE training stepper replacing the static merge table, UTF-8 bytes, WordPiece longest match) from the new tested `bpeTrainingSteps`, plus 7 knowledge-check questions. Embeddings Learn: 7 questions.
   - `/learn` curriculum map (Server Component, no client JavaScript); semantic colours shared via `components/llm/tones.ts`.

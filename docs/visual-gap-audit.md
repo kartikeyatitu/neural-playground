@@ -1,8 +1,8 @@
 # Visual audit: all eight modules
 
-Audited 21 December 2026 on `feature/v1-final-polish`, against the visual-first standard in
+Audited 21 December 2026 on `feature/v1-final-polish`, released in PR #10, against the visual-first standard in
 [`module-experience-standard.md`](module-experience-standard.md). Supersedes the 19 December audit of
-Modules 01–04. Changes on this branch are **not yet merged or deployed**.
+Modules 01–04. Those changes are live.
 
 ## How it was measured
 
@@ -12,7 +12,7 @@ Modules 01–04. Changes on this branch are **not yet merged or deployed**.
 - Experiment and Implement were reviewed in the browser at 1440, 834 and 390 px (screenshots in the
   local review gallery, not in the repository).
 
-| Module | Learn figures (before → branch) | Questions (before → branch) | Experiment | Implement |
+| Module | Learn figures (before → PR #10) | Questions (before → PR #10) | Experiment | Implement |
 | --- | --- | --- | --- | --- |
 | 01 Tokenization | 6 → **11** | 0 → **7** | Visual lab: 5 algorithm explorers + byte, vocabulary, efficiency tools | 12 lessons |
 | 02 Embeddings | 26 | 0 → **7** | 6 explorers (2-D/3-D/4-D vectors, lookup, matrix size, similarity) | 7 lessons |
@@ -28,7 +28,7 @@ Modules 01–04. Changes on this branch are **not yet merged or deployed**.
 **Retain** = effective as is. **Improve** = keep, but change. **Replace** = a better figure exists.
 **Add** = missing.
 
-### 01 Tokenization (largest gap; addressed on this branch)
+### 01 Tokenization (largest gap; addressed in PR #10)
 
 - **Retain:** encoded-sentence token strip, text → IDs → vectors flow, tokenizer pipeline stepper,
   “three ways to split” table, special-token table.
@@ -72,7 +72,7 @@ Modules 01–04. Changes on this branch are **not yet merged or deployed**.
 - **Improve (done in the stabilization pass):** LLM Inference wording on greedy decoding, low
   temperature, ties, suppression, KV cache and illustrative estimates.
 
-### Cross-module (added on this branch)
+### Cross-module (added in PR #10)
 
 - **Curriculum map** on `/learn`: raw text to generated token for a decoder-only model, with the
   repeated block drawn as a container (× N), multi-head attention shown as the form of the attention
