@@ -7,7 +7,7 @@ import { decoderOnlyForward } from "../../../lib/architectures/architectures";
 import { generationMultiplications, illustrativeTimeline, kvCacheBytes, latencyMetrics, stepMultiplications, type DecoderCostConfig, type TimelineModel } from "../../../lib/inference/cost";
 import { MAX_CONTEXT, generate } from "../../../lib/inference/generate";
 import { decodeStep, prefill, type KvCache } from "../../../lib/inference/kv-cache";
-import { applyRepetitionPenalty, applyTemperature, logitsToProbabilities, rankTokens, renormalise, sampleIndex, topKFilter, topPFilter, type DecodingStrategy } from "../../../lib/inference/sampling";
+import { allowedProbabilities, applyRepetitionPenalty, applyTemperature, logitsToProbabilities, rankTokens, sampleIndex, topKFilter, topPFilter, type DecodingStrategy } from "../../../lib/inference/sampling";
 import { EOS, MODEL, NEXT_LOGITS, SUPPRESS, VOCAB, decoding, ids, words } from "../../../content/llm-inference/example-data";
 import { clampIndex, compute, editEntry, type Computed } from "../self-attention/matrix-edit";
 
@@ -152,7 +152,7 @@ export function filterReducer(state: FilterState, action: FilterAction): FilterS
 export const filterView = (state: FilterState) =>
   compute(() => {
     const logits = nextLogits(promptIds(state.prompt));
-    const base = renormalise(logitsToProbabilities(applyTemperature(logits, state.temperature)), ALLOWED);
+    const base = allowedProbabilities(applyTemperature(logits, state.temperature), ALLOWED);
     const afterK = topKFilter(base, state.k);
     const afterP = topPFilter(afterK.probabilities, state.p);
     const kept = afterK.kept.map((k, i) => k && (afterP.kept[i] ?? false));
@@ -189,8 +189,8 @@ export const penaltyView = (state: PenaltyState) =>
     const logits = nextLogits(prompt);
     const history = state.seen.flatMap((s, i) => (s ? [i] : []));
     const penalised = applyRepetitionPenalty(logits, history, state.penalty);
-    const before = renormalise(logitsToProbabilities(logits), ALLOWED);
-    const after = renormalise(logitsToProbabilities(penalised), ALLOWED);
+    const before = allowedProbabilities(logits, ALLOWED);
+    const after = allowedProbabilities(penalised, ALLOWED);
     const greedy = (penalty: number) => generate(prompt, MODEL, { decoding: decoding({ kind: "greedy" }, penalty), maxNewTokens: 8, seed: 0, cache: true, eosToken: EOS });
     return { logits, penalised, before, after, history, without: greedy(1), with: greedy(state.penalty) };
   });

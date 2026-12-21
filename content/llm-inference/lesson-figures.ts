@@ -7,7 +7,7 @@ import { decoderOnlyForward } from "../../lib/architectures/architectures";
 import { illustrativeTimeline, kvCacheBytes, stepMultiplications, type TimelineModel } from "../../lib/inference/cost";
 import { generate, type GenerationResult } from "../../lib/inference/generate";
 import { decodeStep, prefill } from "../../lib/inference/kv-cache";
-import { applyRepetitionPenalty, applyTemperature, greedyToken, logitsToProbabilities, rankTokens, renormalise, sampleIndex, topKFilter, topPFilter } from "../../lib/inference/sampling";
+import { allowedProbabilities, applyRepetitionPenalty, applyTemperature, greedyToken, logitsToProbabilities, rankTokens, sampleIndex, topKFilter, topPFilter } from "../../lib/inference/sampling";
 import type { DiagramColumn, DistributionVariant, FigureVector, GenerationStep, LlmFigure } from "../llm/figure-types";
 import { EOS, GPT2_COST, MODEL, NEXT_LOGITS, PROMPT, PROMPT_WORDS, SUPPRESS, VOCAB, decoding, ids, words } from "./example-data";
 
@@ -20,7 +20,7 @@ const RUN = decoderOnlyForward(PROMPT, MODEL);
 
 export const P_ALL = logitsToProbabilities(NEXT_LOGITS);
 /** The distribution actually sampled from at T = 1: special tokens removed, renormalised. */
-export const P = renormalise(P_ALL, ALLOWED);
+export const P = allowedProbabilities(NEXT_LOGITS, ALLOWED);
 export const RANKED = rankTokens(P);
 const name = (i: number) => VOCAB[i] ?? "?";
 
@@ -59,7 +59,7 @@ export const FIG_SUPPRESS: LlmFigure = {
   caption: "The model's next-token distribution, and the same with special tokens suppressed",
   tokens: VOCAB,
   variants: [
-    { label: "All tokens", probabilities: P_ALL, selected: greedyToken(NEXT_LOGITS), note: `This untrained model puts ${pct(P_ALL[1] ?? 0)} on <bos>. A real decoder never generates <bos> or <pad>, so they are suppressed.` },
+    { label: "All tokens", probabilities: P_ALL, selected: greedyToken(NEXT_LOGITS), note: `This untrained model puts ${pct(P_ALL[1] ?? 0)} on <bos>. Generation here suppresses <bos> and <pad>; which tokens to suppress depends on the model and task.` },
     { label: "<pad>, <bos> suppressed", probabilities: P, kept: ALLOWED, selected: greedyToken(NEXT_LOGITS, ALLOWED), note: `The remaining probabilities are renormalised to sum to 1: “${name(RANKED[0] ?? 0)}” ${pct(P[RANKED[0] ?? 0] ?? 0)}, “${name(RANKED[1] ?? 0)}” ${pct(P[RANKED[1] ?? 0] ?? 0)}, “${name(RANKED[2] ?? 0)}” ${pct(P[RANKED[2] ?? 0] ?? 0)}.` },
   ],
 };
@@ -76,7 +76,7 @@ function runFigure(run: GenerationResult, note: (token: string, i: number) => st
   const steps: GenerationStep[] = [{ tokens: prompt, newIndex: -1, note: "The prompt.", ...(withCache ? { cache: { stored: 0, computed: prompt.length } } : {}) }];
   run.steps.forEach((s, i) => {
     const tokens = [...prompt, ...words(run.generated.slice(0, i + 1))];
-    const shown = s.choice.scaled === null ? renormalise(s.choice.probabilities, s.choice.kept) : s.choice.final;
+    const shown = s.choice.scaled === null ? allowedProbabilities(s.choice.penalised, s.choice.kept) : s.choice.final;
     steps.push({ tokens, newIndex: tokens.length - 1, note: note(name(s.choice.token), i), candidates: top3(shown), ...(withCache ? { cache: { stored: s.position, computed: 1 } } : {}) });
   });
   return steps;
@@ -86,7 +86,7 @@ export const GREEDY_RUN = generate(PROMPT, MODEL, { decoding: decoding({ kind: "
 export const FIG_GREEDY_LOOP: LlmFigure = {
   kind: "generation",
   caption: "Greedy decoding: always the most probable token",
-  note: "Deterministic: the same prompt always gives the same output. On this small untrained model it falls into a loop, a failure greedy decoding is known for (Holtzman et al., 2020).",
+  note: "Deterministic: the same prompt always gives the same output. This small, synthetic, untrained model falls into a loop. That illustrates a behaviour greedy decoding can produce; it is not evidence about trained models.",
   steps: runFigure(GREEDY_RUN, (t, i) => `Step ${i + 1}: the argmax is “${t}”. Nothing random happens.`),
 };
 
@@ -121,7 +121,7 @@ export const SEED_ROWS = [1, 2, 3, 4].map((seed) => {
 
 // ── Temperature ───────────────────────────────────────────────────────────────
 
-const tempered = (t: number) => renormalise(logitsToProbabilities(applyTemperature(NEXT_LOGITS, t)), ALLOWED);
+const tempered = (t: number) => allowedProbabilities(applyTemperature(NEXT_LOGITS, t), ALLOWED);
 const entropy = (p: readonly number[]) => -p.reduce((s, v) => s + (v > 0 ? v * Math.log2(v) : 0), 0);
 export const FIG_TEMPERATURE: LlmFigure = {
   kind: "distribution",
@@ -137,7 +137,7 @@ const TS = Array.from({ length: 12 }, (_, i) => 0.25 * (i + 1));
 export const FIG_TEMPERATURE_CURVE: LlmFigure = {
   kind: "curves",
   caption: "Probability of the three most likely tokens as the temperature changes",
-  note: "As T → 0 the top token's probability approaches 1 (greedy); as T grows every allowed token approaches 1/10. T = 0 itself is not allowed: use greedy decoding.",
+  note: "As T → 0 the top token's probability approaches 1 here, because one logit is strictly largest (with tied largest logits they would share it); as T grows every allowed token approaches 1/10. T = 0 itself is not allowed: use greedy decoding.",
   xs: TS,
   curves: RANKED.slice(0, 3).map((i, k) => ({ label: `“${name(i)}”`, tone: (["output", "attention", "ffn"] as const)[k] ?? "muted", ys: TS.map((t) => tempered(t)[i] ?? 0) })),
   probes: [0.5, 1, 2, 3].map((x) => ({ x, values: RANKED.slice(0, 3).map((i) => tempered(x)[i] ?? 0) })),
@@ -258,7 +258,7 @@ const T = 6;
 export const FIG_CACHED_ATTENTION: LlmFigure = {
   kind: "masks",
   caption: `The attention computed when token ${T} is processed, without and with a cache`,
-  note: "The cache removes recomputation of the prefix's keys, values and outputs. It does not remove attention over the context: the new query still scores all t keys, so each step's attention cost grows with t.",
+  note: "The cache avoids recomputing the earlier positions' representations and their key and value projections. It does not remove attention over the context: the new query still scores all t keys and reads all t values, so each step's attention cost grows with t.",
   grids: [
     { label: "No cache: recompute everything", rows: SEQ_WORDS.slice(0, T), columns: SEQ_WORDS.slice(0, T), allowed: SEQ_WORDS.slice(0, T).map((_, i) => SEQ_WORDS.slice(0, T).map((__, j) => j <= i)), tone: "muted", note: `${(T * (T + 1)) / 2} scores, and Q, K, V, FFN for all ${T} positions.` },
     { label: "KV cache: one new query", rows: [`${SEQ_WORDS[T - 1] ?? ""} (new)`], columns: SEQ_WORDS.slice(0, T), allowed: [SEQ_WORDS.slice(0, T).map(() => true)], tone: "cache", note: `${T} scores; Q, K, V and the FFN for one position.` },
@@ -288,7 +288,7 @@ const fixedPart = GPT2_COST.layers * (4 * GPT2_COST.dModel ** 2 + 2 * GPT2_COST.
 export const FIG_STEP_COST: LlmFigure = {
   kind: "bars",
   caption: "Multiplications for ONE cached decoding step of GPT-2 small, by context length",
-  note: "Projections, FFN and the head cost the same at every step; attention over the cache grows linearly with the context. Without a cache, the projections and FFN would also be repeated for every earlier position.",
+  note: "Illustrative counts of the large matrix products, not a benchmark. Projections, FFN and the head cost the same at every step; attention over the cache grows linearly with the context. Without a cache, the projections and FFN would also be repeated for every earlier position.",
   unit: "million multiplications",
   groups: [512, 2048, 8192].map((t) => ({
     label: `t = ${t.toLocaleString("en-US")}`,
@@ -314,7 +314,7 @@ export const KV_MEMORY_ROWS = {
 export const FIG_KV_MEMORY: LlmFigure = {
   kind: "bars",
   caption: "KV-cache memory for one sequence in fp16: 2 × layers × KV heads × head size × tokens × 2 bytes",
-  note: "LLaMA 2 70B uses grouped-query attention (8 KV heads for 64 query heads), so its cache is smaller than the 7B model's despite 80 layers. Memory grows linearly with tokens and with the batch.",
+  note: "LLaMA 2 70B uses grouped-query attention (8 KV heads for 64 query heads), so its cache is smaller than the 7B model's despite 80 layers. Memory grows linearly with tokens and with the batch. These are the cache tensors alone; real servers add allocation overhead.",
   unit: "MiB",
   groups: [
     memory("GPT-2 small, 1,024 tokens", { layers: 12, kvHeads: 12, headDim: 64, tokens: 1024 }),

@@ -150,8 +150,8 @@ Implementations run as compiled code. Never evaluate learner-supplied code with 
 
 | Module | Learn | Experiment | Implement |
 | --- | --- | --- | --- |
-| 01 Tokenization | Lesson | Available | Available (12 lessons, on branch `feature/tokenization-implement`) |
-| 02 Embeddings | Lesson | Available (lookup, matrix size, similarity; training and positions planned) | Available (1 lesson: vectors; 7 planned) |
+| 01 Tokenization | Lesson | Available | Available (12 lessons) |
+| 02 Embeddings | Lesson (12 sections) | Available (6 explorers: lookup, matrix size, 2D similarity, 3D vectors, 4D vectors, tesseract) | Available (introduction and 7 lessons) |
 | 03 Positional Encoding | Lesson (14 sections, with knowledge checks) | Available (6 explorers: order, sinusoidal matrix, frequencies, learned table, RoPE, compare) | Available (introduction and 10 lessons) |
 | 04 Self-Attention | Lesson (15 sections in 5 chapters, with knowledge checks) | Available (6 explorers: projections, scores, scaling and softmax, heatmap and output, masks, pipeline) | Available (introduction and 15 lessons in 5 chapters) |
 | 05 Multi-Head Attention | Lesson (14 sections in 4 chapters, 25 visualizations, knowledge check in every section) | Available (6 explorers: configuration and shapes, projections and splitting, one head, comparing heads, concatenation and Wᴼ, complete layer) | Available (introduction and 12 lessons in 5 chapters, with code traces) |
@@ -159,7 +159,7 @@ Implementations run as compiled code. Never evaluate learner-supplied code with 
 | 07 Transformer Architectures | Lesson (12 sections in 4 chapters, 15 visualizations, knowledge checks) | Available (6 explorers: families, masks, cross-attention, encoder-only, decoder-only, encoder–decoder) | Available (introduction and 10 lessons in 4 chapters, with code traces) |
 | 08 LLM Inference | Lesson (15 sections in 4 chapters, 22 visualizations, knowledge checks) | Available (7 explorers: softmax and temperature, greedy versus sampling, top-k and top-p, repetition penalty, generation loop, KV cache, cost, memory and latency) | Available (introduction and 12 lessons in 4 chapters, with code traces) |
 
-Modules 06–08 are on branch `feature/complete-llm-fundamentals` (not yet merged). Their Implement
+All 24 experiences are live (V1, PR #9). Modules 06–08's Implement
 courses share one layout (`TracedLessonContent`, `TracedLesson`) and one structural test suite
 (`describeTracedCourse`). Modules 07–08 run one seeded, untrained model, labelled synthetic
 everywhere it appears.
@@ -168,8 +168,7 @@ everywhere it appears.
 
 - **Tokenization Learn** has no knowledge checks yet. Mathematical explanations do not apply.
 - **Embeddings Learn** has no knowledge checks yet.
-- **Embeddings Experiment** has three of its planned explorers; training and positional embeddings are not built yet.
-- **Embeddings Implement** has one lesson; the course outline marks the other seven as planned.
+- **Embeddings Experiment** has no explorer for training or positional embeddings; both are taught in its Implement lessons.
 - **Tokenization Implement** shows tested exercise solutions; learners cannot edit and run their own code.
 - **Positional Encoding Implement** has no separate pseudocode or time-and-space-complexity sections; learners choose between tested implementations rather than editing code.
 - **Self-Attention Implement**, like Positional Encoding, has learners choose between tested implementations rather than edit code; cost is covered in the last lesson, not per lesson.

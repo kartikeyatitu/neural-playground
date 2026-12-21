@@ -1,9 +1,10 @@
 # Neural Playground: product and technical report
 
 As of 20 December 2026. Live at https://neural-playground-self.vercel.app; the live site reflects `main`.
-Repository: `kartikeyatitu/neural-playground` (private). Eight pull requests merged into `main`; Modules 1–5 are live.
-Modules 6–8 (Transformer Blocks, Transformer Architectures, LLM Inference) complete the V1 curriculum on branch
-`feature/complete-llm-fundamentals` (created from `d5a77d4`). They are not yet committed, merged or deployed.
+Repository: `kartikeyatitu/neural-playground` (private). Nine pull requests merged into `main`.
+**V1 is complete and released:** all 8 modules and all 24 Learn, Experiment and Implement experiences are live
+(PR #9, merge commit `6a8a2af`). A stabilization pass (branch `fix/v1-final-stabilization`) corrects inference
+sampling edge cases and lesson wording; see the quality status.
 
 This report gives an AI assistant or a new collaborator enough context to plan and build the next modules.
 
@@ -30,11 +31,11 @@ Each module has three tabs:
 | 3 | Positional Encoding | Full lesson (14 sections) | ✅ Live (6 explorers) | ✅ Live (10 lessons + intro) |
 | 4 | Self-Attention | Full lesson (15 sections, 5 chapters) | ✅ Live (6 explorers) | ✅ Live (15 lessons in 5 chapters + intro) |
 | 5 | Multi-Head Attention | Full lesson (14 sections, 4 chapters, 25 figures) | ✅ Live (6 explorers) | ✅ Live (12 lessons in 5 chapters + intro) |
-| 6 | Transformer Blocks | Full lesson (14 sections, 4 chapters, 22 figures) | ✅ On branch (6 explorers) | ✅ On branch (12 lessons in 5 chapters + intro) |
-| 7 | Transformer Architectures | Full lesson (12 sections, 4 chapters, 15 figures) | ✅ On branch (6 explorers) | ✅ On branch (10 lessons in 4 chapters + intro) |
-| 8 | LLM Inference | Full lesson (15 sections, 4 chapters, 22 figures) | ✅ On branch (7 explorers) | ✅ On branch (12 lessons in 4 chapters + intro) |
+| 6 | Transformer Blocks | Full lesson (14 sections, 4 chapters, 22 figures) | ✅ Live (6 explorers) | ✅ Live (12 lessons in 5 chapters + intro) |
+| 7 | Transformer Architectures | Full lesson (12 sections, 4 chapters, 15 figures) | ✅ Live (6 explorers) | ✅ Live (10 lessons in 4 chapters + intro) |
+| 8 | LLM Inference | Full lesson (15 sections, 4 chapters, 22 figures) | ✅ Live (7 explorers) | ✅ Live (12 lessons in 4 chapters + intro) |
 
-All 24 experiences (8 modules × 3) are available on the branch.
+All 24 experiences (8 modules × 3) are live.
 
 The rest of the site:
 - The dashboard features four modules.
@@ -246,7 +247,7 @@ Deterministic synthetic values come from a seeded generator (`syntheticMatrix`),
 - **One traced-course layout.** `TracedLessonContent` (in `content/implement/types.ts`) and `components/implement/shared/TracedLesson.tsx`, `FunctionPipeline.tsx` and `TracedCourseIntroduction.tsx` render every lesson of the three courses; the code trace (`CodeTrace.tsx`) moved from Module 5 to `implement/shared/`. `lib/course/traced-course-test-support.ts` (`describeTracedCourse`) gives each course the same structural tests: required parts, snippet drift, every quoted line real, finite trace data, links that resolve.
 - **Shared synthetic model.** Modules 7 and 8 use one model: `content/transformer-architectures/model-data.ts` (12-token vocabulary, d_model 8, 2 heads, d_ff 16, two layers per stack, Pre-LN, LayerNorm, GELU, tied LM head). Every weight comes from a fixed seed and is labelled synthetic.
 
-### Module 6: Transformer Blocks (complete on branch)
+### Module 6: Transformer Blocks (complete, live)
 
 A block wraps multi-head attention and a feed-forward network in residual connections and normalisation:
 
@@ -264,7 +265,7 @@ FFN(x) = act(x·W₁ + b₁)·W₂ + b₂      SwiGLU(x) = (SiLU(x·W_gate) ⊙ 
 
 **Implement.** An introduction and 12 lessons in 5 chapters: linear layers · activations · FFN · SwiGLU · residuals · LayerNorm · RMSNorm · Pre-LN · Post-LN · stacking · parameters, complexity and memory · edge cases and testing. Course logic in `lib/transformer-course/`.
 
-### Module 7: Transformer Architectures (complete on branch)
+### Module 7: Transformer Architectures (complete, live)
 
 ```
 encoder-only (BERT)       ids → embed + positions → N bidirectional blocks → final norm → (MLM head)
@@ -281,7 +282,7 @@ encoder-decoder (T5)      source → encoder → memory;  target → N decoder l
 
 **Implement.** An introduction and 10 lessons: configuration and types · encoder masks · causal masks · cross-attention · encoder stack · decoder-only stack · the encoder-decoder decoder layer · the complete encoder-decoder pass · vocabulary projection and task outputs · testing and complexity. Course logic in `lib/architectures-course/`.
 
-### Module 8: LLM Inference (complete on branch)
+### Module 8: LLM Inference (complete, live)
 
 ```
 logits [V] → repetition penalty → suppress <pad>, <bos> ─┬─ greedy: argmax
@@ -289,7 +290,7 @@ logits [V] → repetition penalty → suppress <pad>, <bos> ─┬─ greedy: ar
 loop until <eos>, max new tokens or the context limit;  KV cache: prefill once, then one token per step
 ```
 
-**Library (`lib/inference/`).** `sampling.ts` (`logitsToProbabilities`, `greedyToken` with an allowed mask, `applyTemperature` refusing T ≤ 0, `topKFilter`, `topPFilter` keeping the crossing token, `renormalise`, `sampleIndex`, `applyRepetitionPenalty` in the CTRL convention, `chooseNextToken`), `kv-cache.ts` (`createKvCache`, immutable `appendToCache`, `prefill`, `decodeStep`), `generate.ts` (the loop, cached or not, with stop reasons), `cost.ts` (`kvCacheBytes`, `stepMultiplications` with GQA and SwiGLU options, `generationMultiplications`, `latencyMetrics`, an illustrative timeline). It reuses Module 7's decoder-only model. Greedy is a separate strategy, never “temperature 0”. Cached and uncached logits agree within 10⁻¹⁰ for Pre-LN and Post-LN.
+**Library (`lib/inference/`).** `sampling.ts` (`logitsToProbabilities`, `greedyToken` with an allowed mask, `applyTemperature` refusing T ≤ 0 and overflowing z/T, `suppressionMask` and `allowedProbabilities` (suppression as a softmax over the allowed logits), `topKFilter`, `topPFilter` keeping the crossing token and at least one token, `renormalise`, `sampleIndex`, `applyRepetitionPenalty` in the CTRL convention, `chooseNextToken` returning each filter stage's flags), `kv-cache.ts` (`createKvCache`, immutable `appendToCache`, `prefill`, `decodeStep`), `generate.ts` (the loop, cached or not, with stop reasons), `cost.ts` (`kvCacheBytes`, `stepMultiplications` with GQA and SwiGLU options, `generationMultiplications`, `latencyMetrics`, an illustrative timeline). It reuses Module 7's decoder-only model. Greedy is a separate strategy, never “temperature 0”. Cached and uncached logits agree within 10⁻¹⁰ for Pre-LN and Post-LN.
 
 **Learn.** 15 sections in 4 chapters (from logits to a choice · sampling · generating text · fast inference), including TTFT, time per output token, throughput, and that the KV cache does not remove attention over the growing context.
 
@@ -311,7 +312,7 @@ loop until <eos>, max new tokens or the context limit;  KV cache: prefill once, 
 - **Framework:** Next.js 16.4.6 (App Router, Turbopack) with `cacheComponents` and `partialPrefetching` on. React 19.3.
 - **Language:** strict TypeScript, with `exactOptionalPropertyTypes` and `noUncheckedIndexedAccess`.
 - **Styling:** Tailwind CSS 4, dark design tokens (`bg-canvas`, `bg-surface`, `text-fg`, `text-muted`, `border-line`, `accent`).
-- **Tests:** Vitest 4 in a node environment. 1,788 tests in 91 files on `feature/complete-llm-fundamentals`.
+- **Tests:** Vitest 4 in a node environment. 1,797 tests in 91 files on `fix/v1-final-stabilization` (1,788 at the V1 release).
 - **Runtime dependencies:** only `next`, `react` and `react-dom`. No chart, 3D or maths libraries. No backend or database.
 - **CI:** GitHub Actions (`quality.yml`) runs test, typecheck and lint on every push and pull request.
 - **Deployment:** Vercel Git integration. Branches get preview deployments, and `main` deploys to production.
@@ -414,7 +415,7 @@ scripts/check-figure-layout.mjs  overlap, containment, wrapping and SVG-text aud
 
 ### Quality status
 - **Checks:** all 26 routes (dashboard, `/learn`, 24 module experiences) return 200; unknown modules return a real 404.
-- **Branch `feature/complete-llm-fundamentals`** (20 December 2026, not committed):
+- **V1 release (PR #9, `6a8a2af`), verified before merging:**
   - 1,788 tests in 91 files pass; typecheck, lint and `git diff --check` exit 0; a clean production build succeeds (35 static pages).
   - `scripts/check-figure-layout.mjs` finds 0 problems on all 59 Module 06–08 pages (3 Learn lessons, 19 explorers, 3 introductions and 34 lessons) at 1440, 834 and 390 px.
   - The Module 06–08 pages, the dashboard and `/learn` have no page overflow, console errors, alerts or preview banners at the three widths; transitions switch off under reduced motion.
@@ -422,6 +423,11 @@ scripts/check-figure-layout.mjs  overlap, containment, wrapping and SVG-text aud
   - Bundles: Module 06–08 pages load 707–788 KB of decoded JavaScript (Multi-Head Attention: 824 KB). The figure kit loads lazily, so other pages carry none of it.
   - Cached and uncached decoding agree within 10⁻¹⁰; GPT-2 small's 7,087,872 parameters per block and 124,439,808 in total are reproduced.
   - With every module on its own route folder, the generic `[moduleId]` route prerenders a reserved placeholder (`genericRouteModuleIds`) because Cache Components requires at least one parameter; it renders the 404 page.
+
+- **Stabilization (`fix/v1-final-stabilization`, not yet merged):** see `docs/v1-stabilization-report.md` for the defects fixed in `lib/inference/sampling.ts` and the regression tests.
+  - 1,797 tests in 91 files pass; `npm run typecheck`, `npm run lint`, `npm run build` (35 static pages) and `git diff --check` exit 0.
+  - All 26 routes return 200 and render without overflow, console errors or preview banners at 1440, 834 and 390 px; all 26 internal link targets return 200.
+  - The LLM Inference Learn page, 7 explorers and 13 Implement pages have 0 layout problems at the three widths.
 
 ---
 
@@ -436,6 +442,7 @@ scripts/check-figure-layout.mjs  overlap, containment, wrapping and SVG-text aud
 | #6 | Positional Encoding Learn (14 sections), Experiment (6 explorers), Implement (10 lessons) |
 | #7 | Self-Attention Learn (15 sections), Experiment (6 explorers), Implement (15 lessons) |
 | #8 | Multi-Head Attention Learn (14 sections), Experiment (6 explorers), Implement (12 lessons) |
+| #9 | V1 completion: Transformer Blocks, Transformer Architectures and LLM Inference (Learn, Experiment, Implement) |
 
 ---
 
@@ -443,22 +450,27 @@ scripts/check-figure-layout.mjs  overlap, containment, wrapping and SVG-text aud
 - **Learners can't write their own code.** Implement exercises are "assemble" or "choose", not free coding. Real code entry would need a sandbox, for example a Web Worker with a restricted interpreter, which would likely mean a new dependency. This needs a product decision.
 - **Progress is per visit.** No persistence: that would need localStorage or a backend.
 - **Depth sorting is per piece, not per pixel.** That's fine for line art, but solid surfaces aren't supported.
-- **Modules 6–8 are on a branch.** `main` still shows overview pages for them until the branch is reviewed and merged.
 - **The layout audit is a script, not part of `npm test`.** `scripts/check-figure-layout.mjs` needs a running build and Chrome; it is run by hand during QA.
 - **Examples are illustrative.** Embeddings, queries, keys, values and every weight matrix are hand-made; learned tables are seeded or hand-made; nothing is trained.
 - **Attention is unbatched and unfused.** Batching appears only in Module 5's counts; dropout, fused kernels, MQA/GQA implementations and reduced precision are out of scope.
-- **Synthetic models generate meaningless text.** Modules 7–8 run a seeded, untrained model; greedy decoding on it loops quickly. Decoding mechanics are exact, outputs are not language.
+- **Synthetic models generate meaningless text.** Modules 7–8 run a seeded, untrained model; greedy decoding on it loops quickly. Decoding mechanics are exact, outputs are not language, and the model's behaviour is not evidence about trained models.
+- **Special-token suppression is a choice of this course.** Generation suppresses `<pad>` and `<bos>`; which tokens to suppress depends on the model and the task.
 - **Cost and latency are estimates.** Multiplication counts cover large matrix products only; timelines come from an illustrative model, not measurements. Beam search, batching, paged caches and speculative decoding are explained or omitted, not implemented.
 
-## 5. Suggested next steps
-1. **Review, commit and merge V1** (`feature/complete-llm-fundamentals`), then deploy.
-2. **Backlog** (not started; recorded for later):
-   - Modules 01–04 visual gaps (`docs/visual-gap-audit.md`).
-   - The shared `series` chart's SVG text is small at 390 px (pre-existing, Modules 01–05).
-   - The generic `[moduleId]` route serves no module since V1; decide whether to keep it for future modules.
-   - Beam search, batched and paged KV caches, speculative decoding (Module 8 explains, does not implement).
-   - Optional: saving progress locally; a decision on sandboxed free-form coding.
-3. **Next curriculum** (not started, by decision): Prompt Engineering, RAG, Agents, MCP.
+## 5. V1.1 backlog (recorded, not implemented)
+V1 is complete. These enhancements are deliberately left for a later V1.1; none blocks maintenance.
+
+| Area | Item |
+|---|---|
+| Illustrations | More educational figures for Modules 01–04 (`docs/visual-gap-audit.md`); the shared `series` chart's SVG text is small at 390 px. |
+| Visual consistency | Bring earlier modules to the visual depth of Modules 05–08 (one figure kit, consistent colour roles). |
+| Progress | Persist learning progress locally (currently per visit only). |
+| Advanced inference | Beam search, batched and paged KV caches, speculative decoding, quantised caches, measured (not illustrative) latency. |
+| Coding | A sandboxed environment where learners write and run their own code (needs a product decision and likely a dependency). |
+| Accessibility | A manual screen-reader and keyboard audit of every explorer; automated focus-visible checks; contrast review of figure colours. |
+| Routing | The generic `[moduleId]` route now serves no module; decide whether to keep it for future modules. |
+
+The next curriculum (Prompt Engineering, RAG, agents, MCP, evaluations) is a separate project, the AI Engineering Playground, and will not be added here.
 
 ### How to add a module (checklist)
 1. Content: `content/lessons/<id>.ts`, registered in `content/lessons/index.ts`.

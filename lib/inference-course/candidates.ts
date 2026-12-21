@@ -149,9 +149,9 @@ export function topPV3(p: readonly number[], threshold: number): boolean[] {
   const kept = p.map(() => false);
   let mass = 0;
   for (const i of byProbability(p)) {
-    if (mass >= threshold) break;
     kept[i] = true;
     mass += p[i] ?? 0;
+    if (mass >= threshold) break;
   }
   return kept;
 }

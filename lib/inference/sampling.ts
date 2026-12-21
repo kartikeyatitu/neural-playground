@@ -1,9 +1,13 @@
 /**
  * Turning one row of logits into the next token. Every function is pure and validates its input:
  *
- *   logits ─ repetition penalty ─ suppress special tokens ─┬─ greedy: argmax (no temperature, no randomness)
- *                                                          └─ sample: ÷ temperature → softmax → top-k → top-p
- *                                                                     → renormalise → inverse-CDF draw
+ *   logits ─ repetition penalty ─ suppression mask ─┬─ greedy: argmax over allowed tokens (no temperature, no randomness)
+ *                                                   └─ sample: ÷ temperature → softmax over ALLOWED tokens → top-k → top-p
+ *                                                              → renormalise → inverse-CDF draw
+ *
+ * Suppression is applied in logit space (softmax over the allowed tokens only), so a suppressed
+ * token with a huge logit cannot underflow every other probability to 0. Filters never keep a
+ * token whose probability is 0, and top-p always keeps at least one token.
  *
  * Greedy decoding is a separate strategy, not "temperature 0": dividing by 0 is undefined, so a
  * temperature must be > 0. After any filter the kept probabilities are renormalised to sum to 1.
@@ -62,7 +66,41 @@ export function applyTemperature(logits: Vector, temperature: number): number[] 
   if (!Number.isFinite(temperature) || temperature <= 0) {
     throw new AttentionError("invalid-scale", `The temperature must be a finite number above 0, not ${temperature}. For deterministic output use greedy decoding.`);
   }
-  return logits.map((z) => z / temperature);
+  const scaled = logits.map((z) => z / temperature);
+  if (!scaled.every((z) => Number.isFinite(z))) {
+    throw new AttentionError("invalid-scale", `Dividing these logits by T = ${temperature} overflows to ±∞; use a larger temperature, or greedy decoding.`);
+  }
+  return scaled;
+}
+// #endregion
+
+// #region suppression
+/** One flag per vocabulary entry: false for the ids in `suppressTokens`. Refuses unknown ids and a fully suppressed vocabulary. */
+export function suppressionMask(vocabularySize: number, suppressTokens: readonly number[]): boolean[] {
+  for (const id of suppressTokens) {
+    if (!Number.isInteger(id) || id < 0 || id >= vocabularySize) throw new AttentionError("shape-mismatch", `Suppressed token id ${id} is not in the vocabulary of ${vocabularySize}.`);
+  }
+  const allowed = Array.from({ length: vocabularySize }, (_, i) => !suppressTokens.includes(i));
+  if (!allowed.some(Boolean)) throw new AttentionError("fully-masked", "Every token is suppressed, so none can be generated.");
+  return allowed;
+}
+
+/**
+ * softmax over the allowed tokens only; suppressed tokens get exactly 0. Equal to “softmax, then
+ * zero and renormalise”, but computed from the logits, so it stays exact when a suppressed token's
+ * logit is so large that the others would underflow to 0 in the full softmax.
+ */
+export function allowedProbabilities(logits: Vector, allowed: readonly boolean[]): number[] {
+  assertLogits(logits);
+  if (allowed.length !== logits.length) throw new AttentionError("shape-mismatch", "Give one allowed flag per token.");
+  const ids = logits.flatMap((_, i) => (allowed[i] ? [i] : []));
+  if (ids.length === 0) throw new AttentionError("fully-masked", "Every token is suppressed, so none can be generated.");
+  const p = softmax(ids.map((i) => logits[i] ?? 0)); // stable softmax of the allowed logits
+  const out = logits.map(() => 0);
+  ids.forEach((id, k) => {
+    out[id] = p[k] ?? 0;
+  });
+  return out;
 }
 // #endregion
 
@@ -82,11 +120,17 @@ export function renormalise(probabilities: Vector, keep: readonly boolean[]): nu
 // #endregion
 
 // #region top-k
-/** Top-k: keep the k most probable tokens (ties broken by vocabulary order), renormalised. k ≥ V keeps all. */
+/**
+ * Top-k: keep the k most probable tokens (ties broken by vocabulary order), renormalised. Tokens
+ * with probability 0 (for example suppressed ones) are never kept, so k ≥ the number of possible
+ * tokens keeps exactly those.
+ */
 export function topKFilter(probabilities: Vector, k: number): { kept: boolean[]; probabilities: number[] } {
   assertDistribution(probabilities);
   if (!Number.isInteger(k) || k < 1) throw new AttentionError("invalid-dimension", `k must be a whole number of at least 1, not ${k}.`);
-  const keepSet = rankTokens(probabilities).slice(0, k);
+  const keepSet = rankTokens(probabilities)
+    .filter((i) => (probabilities[i] ?? 0) > 0)
+    .slice(0, k);
   const kept = probabilities.map((_, i) => keepSet.includes(i));
   return { kept, probabilities: renormalise(probabilities, kept) };
 }
@@ -94,8 +138,10 @@ export function topKFilter(probabilities: Vector, k: number): { kept: boolean[];
 
 // #region top-p
 /**
- * Top-p (nucleus): walk tokens from most to least probable and keep them until the kept mass
- * reaches p — INCLUDING the token that crosses p — then renormalise. p = 1 keeps every token.
+ * Top-p (nucleus): walk tokens from most to least probable, keeping each one, and stop as soon as
+ * the kept mass reaches p — so the token that crosses p is kept, and at least one token is kept
+ * for any p > 0. Tokens with probability 0 are never kept. Then renormalise. p = 1 keeps every
+ * token that has probability above 0.
  */
 export function topPFilter(probabilities: Vector, p: number): { kept: boolean[]; probabilities: number[]; mass: number } {
   assertDistribution(probabilities);
@@ -103,9 +149,11 @@ export function topPFilter(probabilities: Vector, p: number): { kept: boolean[];
   const kept = probabilities.map(() => false);
   let mass = 0;
   for (const index of rankTokens(probabilities)) {
-    if (mass >= p - PROBABILITY_TOLERANCE) break; // already reached p: stop before this token
-    kept[index] = true; //                           this token is kept, even if it crosses p
-    mass += probabilities[index] ?? 0;
+    const probability = probabilities[index] ?? 0;
+    if (probability === 0) break; //                 sorted: every later token is 0 too
+    kept[index] = true; //                           kept, even if it crosses p
+    mass += probability;
+    if (mass >= p - PROBABILITY_TOLERANCE) break; // reached p: stop after the crossing token
   }
   return { kept, probabilities: renormalise(probabilities, kept), mass };
 }
@@ -156,8 +204,21 @@ export interface DecodingOptions {
   strategy: DecodingStrategy;
   /** 1 (or absent) = no penalty. */
   repetitionPenalty?: number;
-  /** Token ids that may never be generated, such as <pad> and <bos> (Hugging Face's suppress_tokens). */
+  /**
+   * Token ids that may never be generated, such as <pad> and <bos> (Hugging Face's suppress_tokens).
+   * Which tokens to suppress depends on the model and the task.
+   */
   suppressTokens?: readonly number[];
+}
+
+/** The keep flags of each filtering stage; null when the stage did not run. */
+export interface FilterStages {
+  /** Not suppressed. */
+  allowed: boolean[];
+  /** Inside the top k (sampling with topK only). */
+  topK: boolean[] | null;
+  /** Inside the nucleus (sampling with topP only). */
+  topP: boolean[] | null;
 }
 
 /** Every intermediate of one choice, for display and tests. */
@@ -167,10 +228,11 @@ export interface TokenChoice {
   penalised: number[];
   /** After ÷ temperature; null for greedy. */
   scaled: number[] | null;
-  /** softmax of `scaled` (sampling) or of `penalised` (greedy, shown for reference). */
+  /** The model's distribution before suppression and filtering: softmax of `scaled` (sampling) or of `penalised` (greedy, for reference). */
   probabilities: number[];
-  /** Which tokens survive top-k and top-p (all for greedy and unfiltered sampling). */
+  /** Eligible tokens: allowed AND inside the top k AND inside the nucleus (each stage that ran). For greedy: allowed. */
   kept: boolean[];
+  stages: FilterStages;
   /** The distribution actually sampled from (one-hot on the choice for greedy). */
   final: number[];
   /** The uniform number used; null for greedy. */
@@ -183,24 +245,22 @@ export interface TokenChoice {
 /** One decoding step on one row of logits. `random` supplies u in [0, 1) and is not called for greedy. */
 export function chooseNextToken(logits: Vector, history: readonly number[], options: DecodingOptions, random: () => number): TokenChoice {
   const penalised = applyRepetitionPenalty(logits, history, options.repetitionPenalty ?? 1);
-  const suppressed = options.suppressTokens ?? [];
-  const allowed = penalised.map((_, i) => !suppressed.includes(i));
+  const allowed = suppressionMask(penalised.length, options.suppressTokens ?? []);
   const { strategy } = options;
   if (strategy.kind === "greedy") {
     const token = greedyToken(penalised, allowed);
-    return { logits: [...logits], penalised, scaled: null, probabilities: logitsToProbabilities(penalised), kept: allowed, final: penalised.map((_, i) => (i === token ? 1 : 0)), u: null, token };
+    const final = penalised.map((_, i) => (i === token ? 1 : 0));
+    return { logits: [...logits], penalised, scaled: null, probabilities: logitsToProbabilities(penalised), kept: allowed, stages: { allowed, topK: null, topP: null }, final, u: null, token };
   }
   const scaled = applyTemperature(penalised, strategy.temperature);
   const probabilities = logitsToProbabilities(scaled);
-  let kept = allowed;
-  let final = suppressed.length > 0 ? renormalise(probabilities, allowed) : probabilities; // suppressed tokens get 0
-  if (strategy.topK !== undefined) ({ kept, probabilities: final } = topKFilter(final, strategy.topK));
-  if (strategy.topP !== undefined) {
-    const nucleus = topPFilter(final, strategy.topP);
-    kept = kept.map((k, i) => k && (nucleus.kept[i] ?? false));
-    final = nucleus.probabilities;
-  }
+  let final = allowedProbabilities(scaled, allowed); // suppressed tokens get exactly 0
+  let topK: boolean[] | null = null;
+  let topP: boolean[] | null = null;
+  if (strategy.topK !== undefined) ({ kept: topK, probabilities: final } = topKFilter(final, strategy.topK));
+  if (strategy.topP !== undefined) ({ kept: topP, probabilities: final } = topPFilter(final, strategy.topP));
+  const kept = allowed.map((ok, i) => ok && (topK?.[i] ?? true) && (topP?.[i] ?? true));
   const u = random();
-  return { logits: [...logits], penalised, scaled, probabilities, kept, final, u, token: sampleIndex(final, u) };
+  return { logits: [...logits], penalised, scaled, probabilities, kept, stages: { allowed, topK, topP }, final, u, token: sampleIndex(final, u) };
 }
 // #endregion
