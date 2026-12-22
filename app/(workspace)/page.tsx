@@ -10,6 +10,7 @@ import {
   NodesIcon,
   type IconProps,
 } from "@/components/ui/icons";
+import { CurriculumOverview } from "@/components/dashboard/CurriculumOverview";
 import { moduleHref } from "@/content/module-registry";
 import { learningModules, type ModuleId } from "@/content/modules";
 
@@ -58,6 +59,8 @@ export default function DashboardPage() {
           })}
         </ul>
       </section>
+
+      <CurriculumOverview />
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { TokenFocus } from "@/components/attention/TokenFocus";
 import { LlmFigureView } from "@/components/llm/LlmFigureView";
 import { MultiHeadFigureView } from "@/components/multi-head/MultiHeadFigureView";
 import { TokenizationFigureView } from "@/components/tokenization/TokenizationFigureView";
+import { PromptingFigure } from "@/components/prompting/PromptingFigure";
 import { KnowledgeCheck } from "@/components/implement/shared/KnowledgeCheck";
 import { isHrefAvailable } from "@/content/module-registry";
 import type { LessonBlock as LessonBlockData } from "@/content/lessons/types";
@@ -293,5 +294,9 @@ export function LessonBlock({ block, id }: LessonBlockProps) {
 
     case "tokenization":
       return <TokenizationFigureView figure={block.figure} />;
+
+    case "prompting":
+      // Static figures: rendered on the server, no client chunk.
+      return <PromptingFigure figure={block.figure} />;
   }
 }

@@ -14,10 +14,15 @@ import { getLesson } from "./lessons";
 import { MODULE_IDS, learningModules } from "./modules";
 
 describe("learning module catalogue", () => {
-  it("has the eight modules in learning-path order", () => {
+  it("has the ten modules in learning-path order: eight LLM Fundamentals, then two Prompt Engineering", () => {
     expect(learningModules.map((m) => m.id)).toEqual([...MODULE_IDS]);
-    expect(learningModules).toHaveLength(8);
-    expect(learningModules.map((m) => m.order)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(learningModules).toHaveLength(10);
+    expect(learningModules.map((m) => m.order)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(learningModules.map((m) => m.groupOrder)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 1, 2]);
+    expect(learningModules.slice(8).map((m) => [m.id, m.group])).toEqual([
+      ["prompt-fundamentals", "prompt-engineering"],
+      ["messages-and-roles", "prompt-engineering"],
+    ]);
   });
 
   it("gives every module an introduction and at least one objective", () => {
@@ -109,7 +114,7 @@ describe("getExperienceStatus", () => {
   });
 
   it("reports an overview, not a full lesson, for modules without one", () => {
-    const started = ["tokenization", "embeddings", "positional-encoding", "self-attention", "multi-head-attention", "transformer-blocks", "transformer-architectures", "llm-inference"];
+    const started = ["tokenization", "embeddings", "positional-encoding", "self-attention", "multi-head-attention", "transformer-blocks", "transformer-architectures", "llm-inference", "prompt-fundamentals", "messages-and-roles"];
     for (const id of MODULE_IDS.filter((id) => !started.includes(id))) {
       expect(getExperienceStatus(id, "learn")).toBe("overview");
       expect(getExperienceStatus(id, "experiment")).toBe("upcoming");
@@ -172,9 +177,10 @@ describe("getAdjacentModules", () => {
     expect(next?.id).toBe("multi-head-attention");
   });
 
-  it("has no next module at the end of the path", () => {
-    const { previous, next } = getAdjacentModules("llm-inference");
-    expect(previous?.id).toBe("transformer-architectures");
+  it("continues across curriculum groups and has no next module at the end of the path", () => {
+    expect(getAdjacentModules("prompt-fundamentals").previous?.id).toBe("llm-inference");
+    const { previous, next } = getAdjacentModules("messages-and-roles");
+    expect(previous?.id).toBe("prompt-fundamentals");
     expect(next).toBeUndefined();
   });
 });

@@ -12,7 +12,7 @@ import { MODULE_IDS, type ModuleId } from "../../../content/modules";
  * A module needs an entry here (and a folder) as soon as it has an Experiment or Implement
  * component; dedicated-routes.test.ts checks both.
  */
-export const DEDICATED_ROUTE_MODULES = ["tokenization", "embeddings", "positional-encoding", "self-attention", "multi-head-attention", "transformer-blocks", "transformer-architectures", "llm-inference"] as const satisfies readonly ModuleId[];
+export const DEDICATED_ROUTE_MODULES = ["tokenization", "embeddings", "positional-encoding", "self-attention", "multi-head-attention", "transformer-blocks", "transformer-architectures", "llm-inference", "prompt-fundamentals", "messages-and-roles"] as const satisfies readonly ModuleId[];
 
 export function hasDedicatedRoute(id: ModuleId): boolean {
   return (DEDICATED_ROUTE_MODULES as readonly ModuleId[]).includes(id);

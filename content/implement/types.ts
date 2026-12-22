@@ -97,3 +97,30 @@ export interface TracedCourseIntroduction {
   complexity: readonly string[];
   simplified: readonly string[];
 }
+
+/**
+ * A guided Implement lesson for the Prompt Engineering modules. These modules have no tensors or
+ * formulas, so instead of a trace the lesson walks through application code: types, pure
+ * functions, React state and tests. Code is never written here: lessons name snippets of the
+ * real source, and every worked result is computed by the module's library.
+ */
+export interface GuidedLessonContent<Id extends string> {
+  id: Id;
+  title: string;
+  summary: string;
+  objectives: readonly string[];
+  concept: readonly string[];
+  code: readonly { snippet: string; caption: string }[];
+  /** A line-by-line walkthrough; each `line` appears verbatim in its snippet (checked by a test). */
+  walkthrough: readonly { snippet: string; line: string; explanation: string }[];
+  /** How data moves through this lesson's code, one step per item. */
+  dataFlow: readonly string[];
+  worked: { caption: string; rows: readonly WorkedRow[] };
+  concepts: readonly { name: string; why: string }[];
+  complexity?: { time: string; auxiliary: string; total: string; note: string };
+  alternatives: readonly { option: string; tradeOff: string }[];
+  exercises: readonly { task: string; hint: string; solution: string }[];
+  mistakes: readonly { mistake: string; consequence: string }[];
+  related: readonly { label: string; href: string }[];
+  quiz: readonly QuizQuestion[];
+}

@@ -22,7 +22,7 @@ function ModuleLinks({ modules }: { modules: readonly ModuleId[] }) {
             href={moduleHref(id)}
             className="rounded-md border border-line px-1.5 py-0.5 font-mono text-[11px] text-muted hover:border-accent hover:text-fg focus-visible:outline-2 focus-visible:outline-accent"
           >
-            <span aria-hidden="true">{String(learningModule.order).padStart(2, "0")} </span>
+            <span aria-hidden="true">{String(learningModule.groupOrder).padStart(2, "0")} </span>
             {learningModule.title}
           </Link>
         );
