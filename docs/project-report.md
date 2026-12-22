@@ -7,6 +7,11 @@ Repository: `kartikeyatitu/neural-playground` (private). Ten pull requests merge
 corrects inference sampling edge cases and lesson wording, and adds Tokenization figures, knowledge checks
 and a curriculum map; see the quality status.
 
+**Phase 02, Milestone 01 (22 December 2026, branch `feature/prompt-engineering-foundation` from `69260df`,
+not yet merged or deployed):** curriculum groups for five phases, and the first two Prompt Engineering
+modules, Prompt Fundamentals and Messages and Roles, each with Learn, Experiment and Implement. Details,
+source references and verification: `docs/phase-02-milestone-01-report.md`.
+
 This report gives an AI assistant or a new collaborator enough context to plan and build the next modules.
 
 ---
@@ -14,9 +19,20 @@ This report gives an AI assistant or a new collaborator enough context to plan a
 ## 1. Product
 
 ### What it is
-An interactive learning platform that teaches how large language models and Transformers work. It starts from raw text and builds up to the model. Learners read, manipulate and implement each idea. No account, no backend: everything runs in the browser.
+An interactive learning platform that teaches how large language models and Transformers work, and then how to engineer applications with them. It starts from raw text and builds up to the model, then moves on to prompts, retrieval and agents. Learners read, manipulate and implement each idea. No account, no backend: everything runs in the browser.
 
-### Structure: 8 modules × 3 experiences
+### Roadmap: five curriculum groups
+The registry (`content/modules.ts`) groups modules into phases. Built modules have routes; planned topics are plain titles shown as "upcoming" and are never linked.
+
+| Phase | Group | Status |
+|---|---|---|
+| 01 | LLM Fundamentals | 8 modules, complete and live |
+| 02 | Prompt Engineering | Prompt Fundamentals and Messages and Roles built (feature branch); 10 topics upcoming: Prompting Techniques, Context Engineering, Model Parameters, Structured Outputs, Prompt Templates, Prompt Chaining, Model Comparison, Evaluations, Prompt Versioning and Optimization, Security and Reliability |
+| 03 | RAG and Retrieval | Upcoming: document processing, chunking, embeddings and vector databases, semantic search, hybrid retrieval, reranking, RAG pipelines, Graph RAG |
+| 04 | Agentic AI and MCP | Upcoming: tool calling, agent execution loops, workflow orchestration, MCP, multi-agent systems, agent memory, human-in-the-loop workflows |
+| 05 | Practical AI Projects | Upcoming: resume parser, support ticket classifier, AI SQL generator, AI schema mapper, OpenAPI specification generator, AI code reviewer |
+
+### Structure: modules × 3 experiences
 Each module has three tabs:
 
 | Experience | Purpose |
@@ -36,11 +52,15 @@ Each module has three tabs:
 | 7 | Transformer Architectures | Full lesson (12 sections, 4 chapters, 15 figures) | ✅ Live (6 explorers) | ✅ Live (10 lessons in 4 chapters + intro) |
 | 8 | LLM Inference | Full lesson (15 sections, 4 chapters, 22 figures) | ✅ Live (7 explorers) | ✅ Live (12 lessons in 4 chapters + intro) |
 
-All 24 experiences (8 modules × 3) are live.
+| P2·1 | Prompt Fundamentals | Full lesson (15 sections, 3 chapters) | Prompt Builder and ablation (branch) | 6 guided lessons + intro (branch) |
+| P2·2 | Messages and Roles | Full lesson (12 sections, 3 chapters) | Message Builder (branch) | 6 guided lessons + intro (branch) |
+
+All 24 Phase 01 experiences (8 modules × 3) are live. The 6 Phase 02 experiences exist on the feature branch only.
 
 The rest of the site:
-- The dashboard features four modules.
-- `/learn` lists every module.
+- The dashboard features four modules and summarises the five curriculum groups.
+- `/learn` lists every group: its built modules as cards and its upcoming topics as unlinked chips.
+- The sidebar groups modules by curriculum group in native `<details>` disclosures.
 - Each module page shows its prerequisites and previous/next navigation, plus "next steps" links between experiences.
 - `docs/module-experience-standard.md` defines what every module must provide.
 
@@ -299,6 +319,11 @@ loop until <eos>, max new tokens or the context limit;  KV cache: prefill once, 
 
 **Implement.** An introduction and 12 lessons: softmax · greedy · temperature · top-k · top-p · seeded sampling · repetition penalty · the generation loop · the KV cache · cached decoding steps · compute and memory estimates · latency metrics. Course logic in `lib/inference-course/`.
 
+### Prompt Engineering · Modules 01–02 (feature branch, not merged)
+- **Prompt Fundamentals:** what a prompt is and how it reaches the model, its six components (role, task, context, constraints, examples, output format), zero-shot prompting, prompt versus context engineering, instructions versus programmatic guarantees, ablation and controlled experiments. Running example: the specified PostgreSQL prompt. Experiment: Prompt Builder with three presets, Include switches, live preview, code-point counts, validation, Copy, Reset and a complete-versus-modified comparison.
+- **Messages and Roles:** single string versus messages; system, developer, user, assistant and tool roles; provider differences; conversation history; why an acknowledgement is not a policy; stateless versus server-managed state; instruction priority versus factual trust; history and the context window. Experiment: Message Builder with keyboard-accessible reordering, tool call IDs, history on/off, educational JSON and a with/without-history comparison.
+- **No model calls.** Nothing is sent anywhere; no responses, token counts, costs or latencies are shown. Hand-written assistant turns are labelled.
+
 ### Product principles (followed throughout)
 - **Honest data.** Illustrative numbers are labelled. The site never claims compatibility with production tokenizers.
 - **True maths vs pictures.** Similarity is always computed from the original vectors, never from projected screen points. This is enforced by the type system.
@@ -313,7 +338,7 @@ loop until <eos>, max new tokens or the context limit;  KV cache: prefill once, 
 - **Framework:** Next.js 16.4.6 (App Router, Turbopack) with `cacheComponents` and `partialPrefetching` on. React 19.3.
 - **Language:** strict TypeScript, with `exactOptionalPropertyTypes` and `noUncheckedIndexedAccess`.
 - **Styling:** Tailwind CSS 4, dark design tokens (`bg-canvas`, `bg-surface`, `text-fg`, `text-muted`, `border-line`, `accent`).
-- **Tests:** Vitest 4 in a node environment. 1,797 tests in 91 files on `fix/v1-final-stabilization` (1,788 at the V1 release).
+- **Tests:** Vitest 4 in a node environment. 1,814 tests in 94 files on `main` after PR #10; 1,900 in 101 files on `feature/prompt-engineering-foundation`.
 - **Runtime dependencies:** only `next`, `react` and `react-dom`. No chart, 3D or maths libraries. No backend or database.
 - **CI:** GitHub Actions (`quality.yml`) runs test, typecheck and lint on every push and pull request.
 - **Deployment:** Vercel Git integration. Branches get preview deployments, and `main` deploys to production.
@@ -332,9 +357,12 @@ app/(workspace)/
   learn/transformer-blocks/      dedicated routes
   learn/transformer-architectures/  dedicated routes
   learn/llm-inference/           dedicated routes
+  learn/prompt-fundamentals/     dedicated routes (Phase 02)
+  learn/messages-and-roles/      dedicated routes (Phase 02)
 content/                         typed data: modules, lessons, Implement lesson content, presets
-  modules.ts                     module catalogue + availability flags (what is published)
-  module-registry.ts             experiences, status, hrefs, prerequisites
+  modules.ts                     curriculum groups, module catalogue, availability flags (what is published)
+  module-registry.ts             experiences, status, hrefs, prerequisites, curriculum groups and numbering
+  prompt-engineering/            Phase 02 presets, example conversation, Learn figure data
   lessons/                       Learn lessons as typed blocks
   implement/<module>/            Implement lesson content + generated code snippets
 lib/                             pure logic, no React
@@ -351,15 +379,19 @@ lib/                             pure logic, no React
   transformer/, transformer-course/       Module 6 library and course
   architectures/, architectures-course/   Module 7 library and course
   inference/, inference-course/           Module 8 library and course
+  prompting/                     prompt construction, message manipulation, and both builders' reducers
+  prompting-course/              reference tests for the two Phase 02 Implement courses
   visualization/                 renderer-neutral 3D/4D engine
 components/
   learn/                         lesson renderer (optional chapters), module shell, route helpers
   attention/                     attention figures: matrices, projections, softmax, masks, heatmap
   multi-head/                    Multi-Head Attention figures and their shared UI (player, MathText, tensors)
   llm/                           the Modules 6–8 figure kit (lazy-loaded)
+  prompting/                     Phase 02 Learn figures (Server Components) and semantic palette
+  dashboard/                     welcome, progress, module cards, curriculum overview
   experiments/<module>/          Experiment labs (client components)
   experiments/shared/            number field, matrix grid, vector canvas, URL-hash hook
-  implement/shared/              course navigator, code block, quiz, progress, runner, tests, exercise
+  implement/shared/              course navigator, code block, quiz, progress, runner, tests, exercise, guided lesson
   implement/<module>/            Implement labs
   visualization/                 SVG renderer, orbit controls, camera controls
 scripts/generate-code-snippets.mjs
@@ -405,6 +437,15 @@ scripts/check-figure-layout.mjs  overlap, containment, wrapping and SVG-text aud
    - Projected points are objects, not arrays, so the type system blocks passing them to the similarity maths.
    - `SceneSvg` maps tones to Tailwind classes. It fades far geometry and supports drag, wheel and keyboard orbit.
 
+8. **Curriculum groups in the registry.**
+   - `CURRICULUM_GROUPS` holds each phase's title, summary and upcoming topics; every module has a `group`, and `groupOrder` (its number within the group) is derived.
+   - Upcoming topics are strings, not `ModuleId`s, so they can never be routed or linked; unknown routes keep returning 404.
+   - `order` (whole path) still drives prerequisites and previous/next, so the pager continues from LLM Inference into Prompt Fundamentals.
+
+9. **Guided Implement lessons for application code.** Phase 02 courses use `GuidedLessonContent` and `GuidedLesson`: real code, line-by-line walkthrough, data flow, computed worked example, concepts, complexity, alternatives, runnable tests, exercises, mistakes and a quiz. `lib/prompting-course/courses.test.ts` checks snippet freshness, verbatim walkthrough lines, every reference test, links and quiz shape.
+
+10. **Static Learn figures stay on the server.** The Phase 02 figures (`components/prompting/PromptingFigure.tsx`) are Server Components; only the two builders are Client Components.
+
 ### Engineering rules followed
 - No new dependencies without approval.
 - No `Set`, `Map`, `WeakSet` or `WeakMap`.
@@ -429,6 +470,11 @@ scripts/check-figure-layout.mjs  overlap, containment, wrapping and SVG-text aud
   - 1,797 tests in 91 files pass; `npm run typecheck`, `npm run lint`, `npm run build` (35 static pages) and `git diff --check` exit 0.
   - All 26 routes return 200 and render without overflow, console errors or preview banners at 1440, 834 and 390 px; all 26 internal link targets return 200.
   - The LLM Inference Learn page, 7 explorers and 13 Implement pages have 0 layout problems at the three widths.
+
+- **Phase 02, Milestone 01 (feature branch, not merged):** see `docs/phase-02-milestone-01-report.md`.
+  - After the stabilization pass: 1,914 tests in 101 files; typecheck, lint, `git diff --check` and snippets exit 0; build exit 0 (41 static pages, all six new routes static).
+  - 32 routes × 3 widths without overflow or console errors; 32 internal links 200; unknown and upcoming topic URLs 404; layout checker clean on all 30 module pages except the pre-existing `series` chart text on Positional Encoding at 390 px.
+  - JavaScript: every existing page's own JavaScript is unchanged (within 0.2 KB). Pages of Modules 04–08 (except the Multi-Head Attention Learn page) download 29–63 KB decoded / 8.7–20.4 KB gzip more in background prefetches of their Experiment and Implement tabs, because Turbopack re-groups the shared lesson-shell and Implement modules once the new Implement pages share them. With RSC prefetch blocked the sizes are identical. Documented and accepted: no supported Turbopack setting controls this, and the code workarounds cost more (see the milestone report).
 
 - **Final polish (PR #10, live):** see `docs/visual-gap-audit.md`.
   - One more defect fixed: `decodeStep` accepted a KV cache whose layers held different numbers of positions and decoded at a wrong position; it now refuses it (`shape-mismatch`), with a regression test.
@@ -463,6 +509,8 @@ scripts/check-figure-layout.mjs  overlap, containment, wrapping and SVG-text aud
 - **Attention is unbatched and unfused.** Batching appears only in Module 5's counts; dropout, fused kernels, MQA/GQA implementations and reduced precision are out of scope.
 - **Synthetic models generate meaningless text.** Modules 7–8 run a seeded, untrained model; greedy decoding on it loops quickly. Decoding mechanics are exact, outputs are not language, and the model's behaviour is not evidence about trained models.
 - **Special-token suppression is a choice of this course.** Generation suppresses `<pad>` and `<bos>`; which tokens to suppress depends on the model and the task.
+- **Phase 02 runs no model.** Prompt ablation stops at constructing and comparing prompts; measuring outcomes needs model calls (a later, separately approved milestone). Character counts are code points, not tokens. The message JSON is educational, not any provider's request format.
+- **Prefetch overlap (Phase 02 branch).** Learn and lab pages of Modules 04–08 prefetch 8.7–20.4 KB (gzip) more JavaScript for their sibling tabs, because Turbopack re-groups shared chunks; each page's own JavaScript is unchanged.
 - **Cost and latency are estimates.** Multiplication counts cover large matrix products only; timelines come from an illustrative model, not measurements. Beam search, batching, paged caches and speculative decoding are explained or omitted, not implemented.
 
 ## 5. V1.1 backlog (recorded, not implemented)
@@ -479,12 +527,14 @@ V1 is complete. These enhancements are deliberately left for a later V1.1; none 
 | Accessibility | A manual screen-reader and keyboard audit of every explorer; automated focus-visible checks; contrast review of figure colours. |
 | Routing | The generic `[moduleId]` route now serves no module; decide whether to keep it for future modules. |
 
-The next curriculum (Prompt Engineering, RAG, agents, MCP, evaluations) is a separate project, the AI Engineering Playground, and will not be added here.
+| Bundles | Re-measure the tab-prefetch overlap after Next.js upgrades (method in `docs/phase-02-milestone-01-report.md`); adopt a supported client-chunking option if one appears. |
+
+The later phases (Prompt Engineering beyond Milestone 01, RAG and Retrieval, Agentic AI and MCP, Practical AI Projects) are now part of this application, as curriculum groups in the same registry; each milestone is approved separately.
 
 ### How to add a module (checklist)
 1. Content: `content/lessons/<id>.ts`, registered in `content/lessons/index.ts`.
 2. Pure logic in `lib/<id>/` with tests.
 3. Labs in `components/experiments/<id>/` and `components/implement/<id>/`. Implement code goes through `#region` snippets and `npm run snippets`.
 4. A route folder `app/(workspace)/learn/<id>/`: `layout.tsx`, `page.tsx`, `experiment/page.tsx` and `implement/page.tsx`. Copy the Embeddings folder and add the ID to `DEDICATED_ROUTE_MODULES`.
-5. Flip `availability` in `content/modules.ts`.
+5. Set the module's `group` and flip `availability` in `content/modules.ts`; remove the topic from that group's `upcoming` list.
 6. Run `npm test`, `npm run typecheck`, `npm run lint` and `npm run build`, then check in a browser.

@@ -9,7 +9,8 @@ already exists everywhere.
 
 | Information | Source | Used by |
 | --- | --- | --- |
-| Module ID, order and number | `MODULE_IDS` in `content/modules.ts` | URLs, sidebar, `/learn` hub, module header ("Module 01 of 08"), pager |
+| Module ID and path order | `MODULE_IDS` in `content/modules.ts` | URLs, prerequisites, pager |
+| Curriculum group, number within the group | `group` in `MODULE_DETAILS`; `CURRICULUM_GROUPS` (title, summary, upcoming topics); `getCurriculumGroups()` and `moduleNumberLabel()` in `content/module-registry.ts` | Sidebar groups, `/learn` sections, dashboard overview, module header ("Prompt Engineering · Module 01 of 12") |
 | Title, short description (`summary`), introduction, objectives | `MODULE_DETAILS` in `content/modules.ts` | Sidebar, dashboard cards, `/learn` hub, module header, page metadata, Learn page |
 | Prerequisites | `prerequisites` in `content/modules.ts` | "Before you start" line on every Learn page |
 | Experience availability | `availability` in `content/modules.ts`, read through `getExperienceStatus()` | Experience tabs and badges, next-step links, Experiment and Implement routes |
@@ -26,6 +27,8 @@ Rules:
   parameter.
   A test fails if `availability.learn` disagrees with the lesson registry.
 - Use coming-soon messages only for experiences whose `availability` is not set.
+- A planned topic that is not built is a string in its group's `upcoming` list, never a `ModuleId`:
+  it has no route and is never a link. Building it means adding a `ModuleId` and removing the string.
 
 ## Status labels
 
@@ -152,6 +155,33 @@ where they appear. Never present a toy token ID as a GPT, Claude or Llama ID.
 JavaScript); lazy chunks for interactive figure families; no charting, animation or image
 libraries. Raster artwork, if added, follows `docs/image-asset-requests.md`.
 
+### Prompt Engineering conventions (Phase 02)
+
+- **No model calls, no invented outputs.** Labs construct prompts and requests deterministically and say
+  so on the page. Never show a model response, token count, cost or latency that was not measured.
+  Example assistant turns are written by hand and labelled.
+- **Counts say what they count.** Characters are Unicode code points (`textStats`), labelled "not tokens".
+- **Provider formats are examples.** Educational JSON is provider-neutral and says it is not a complete
+  request for any provider (a text-only subset may coincide with one provider's `messages` shape);
+  provider-specific claims tell the learner to check current documentation.
+- **Semantic colours** (`components/prompting/palette.ts`), always paired with a text label:
+
+  | Prompt component | Colour | Message role | Colour |
+  | --- | --- | --- | --- |
+  | Role | violet | System | teal |
+  | Task | sky | Developer | indigo |
+  | Context | slate | User | sky |
+  | Constraints | rose | Assistant | emerald |
+  | Examples | amber | Tool result | orange |
+  | Output format | emerald | | |
+
+- **Static figures are Server Components** (`PromptingFigure`); only builders are Client Components.
+- **Implement courses** use `GuidedLessonContent` / `GuidedLesson` (application code has no tensors to
+  trace): real code, walkthrough, data flow, computed worked example, concepts, complexity, alternatives,
+  runnable tests, exercises with solutions, mistakes and a quiz.
+- **Reordering** uses labelled Up/Down buttons, restores focus after each move and announces the result
+  in a polite live region; no drag and drop.
+
 ## Experiment: explore interactively
 
 - [ ] Interactive controls with keyboard access
@@ -204,12 +234,19 @@ Implementations run as compiled code. Never evaluate learner-supplied code with 
 | 07 Transformer Architectures | Lesson (12 sections in 4 chapters, 15 visualizations, knowledge checks) | Available (6 explorers: families, masks, cross-attention, encoder-only, decoder-only, encoder–decoder) | Available (introduction and 10 lessons in 4 chapters, with code traces) |
 | 08 LLM Inference | Lesson (15 sections in 4 chapters, 22 visualizations, knowledge checks) | Available (7 explorers: softmax and temperature, greedy versus sampling, top-k and top-p, repetition penalty, generation loop, KV cache, cost, memory and latency) | Available (introduction and 12 lessons in 4 chapters, with code traces) |
 
-All 24 experiences are live (V1, PR #9). Modules 06–08's Implement
+| P2·01 Prompt Fundamentals | Lesson (15 sections in 3 chapters, 3 figures, 7 questions) | Available on the feature branch (Prompt Builder, ablation comparison) | Available on the feature branch (introduction and 6 guided lessons) |
+| P2·02 Messages and Roles | Lesson (12 sections in 3 chapters, 5 figures, 7 questions) | Available on the feature branch (Message Builder, history comparison) | Available on the feature branch (introduction and 6 guided lessons) |
+
+All 24 Phase 01 experiences are live (V1, PR #9); the 6 Phase 02 experiences are not merged yet. Modules 06–08's Implement
 courses share one layout (`TracedLessonContent`, `TracedLesson`) and one structural test suite
 (`describeTracedCourse`). Modules 07–08 run one seeded, untrained model, labelled synthetic
 everywhere it appears.
 
 ### Gaps against this standard
+
+- **Phase 02 modules** stop at constructing prompts and requests: no model is called, so ablation outcomes
+  are not measured; Implement lessons have exercises with written
+  solutions, not runnable learner code.
 
 - **Tokenization Learn** gained six computed figures and seven knowledge-check questions in
   PR #10. It still has no Unigram figure (the Experiment has one).

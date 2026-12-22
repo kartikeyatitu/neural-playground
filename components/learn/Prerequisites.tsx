@@ -21,7 +21,7 @@ export function Prerequisites({ moduleId }: { moduleId: ModuleId }) {
                 href={moduleHref(module.id)}
                 className="rounded text-blue-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-accent"
               >
-                {String(module.order).padStart(2, "0")} {module.title}
+                {module.title}
               </Link>
             </span>
           ))}{" "}

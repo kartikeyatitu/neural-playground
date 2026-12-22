@@ -11,6 +11,8 @@ import { transformerArchitecturesLesson } from "./transformer-architectures";
 import { llmInferenceLesson } from "./llm-inference";
 import { tokenizationLesson } from "./tokenization";
 import { transformerBlocksLesson } from "./transformer-blocks";
+import { messagesAndRolesLesson } from "./messages-and-roles";
+import { promptFundamentalsLesson } from "./prompt-fundamentals";
 import type { Lesson, LessonBlock, PipelineOutput, TokenPiece } from "./types";
 
 const LESSONS: Partial<Record<ModuleId, Lesson>> = {
@@ -22,6 +24,8 @@ const LESSONS: Partial<Record<ModuleId, Lesson>> = {
   "transformer-blocks": transformerBlocksLesson,
   "transformer-architectures": transformerArchitecturesLesson,
   "llm-inference": llmInferenceLesson,
+  "prompt-fundamentals": promptFundamentalsLesson,
+  "messages-and-roles": messagesAndRolesLesson,
 };
 
 export function getLesson(id: ModuleId): Lesson | undefined {
@@ -103,6 +107,7 @@ function blockText(block: LessonBlock): string[] {
     case "multiHead":
     case "llm":
     case "tokenization":
+    case "prompting":
       // Figures: the caption and note are read; numbers and labels are glanced at.
       return [block.figure.caption, block.figure.note ?? ""];
   }

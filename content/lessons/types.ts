@@ -7,6 +7,7 @@
 import type { QuizQuestion } from "../implement/types";
 import type { LlmFigure } from "../llm/figure-types";
 import type { MultiHeadFigure } from "../multi-head-attention/figure-types";
+import type { PromptingFigure } from "../prompt-engineering/figure-types";
 import type { TokenizationFigure } from "../tokenization/figure-types";
 import type { ModuleId } from "../modules";
 
@@ -257,6 +258,11 @@ export type LessonBlock =
       /** A Tokenization figure (components/tokenization): data computed by lib/tokenization, drawn by the figure. */
       type: "tokenization";
       figure: TokenizationFigure;
+    }
+  | {
+      /** A Prompt Engineering figure (components/prompting): static, computed from lib/prompting. */
+      type: "prompting";
+      figure: PromptingFigure;
     };
 
 /** A matrix as displayed: name, row and column labels, values; −Infinity marks a masked entry. */

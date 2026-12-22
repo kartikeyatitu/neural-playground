@@ -4,7 +4,65 @@
  * Lookup and navigation helpers live in ./module-registry.ts.
  */
 
-/** Module IDs in learning-path order. Also used as the URL segment: /learn/<id>. */
+/**
+ * Curriculum groups (phases) in order. A group holds built modules (ModuleIds, with routes) and
+ * upcoming topics (plain titles, no routes), so an unbuilt topic can never be linked to.
+ */
+export const CURRICULUM_GROUP_IDS = ["llm-fundamentals", "prompt-engineering", "rag-retrieval", "agentic-ai-mcp", "practical-ai-projects"] as const;
+
+export type CurriculumGroupId = (typeof CURRICULUM_GROUP_IDS)[number];
+
+export interface CurriculumGroupDetails {
+  title: string;
+  /** One sentence shown on the hub and the dashboard. */
+  summary: string;
+  /** Planned topics, in order, that are not built yet. Never links: they have no routes. */
+  upcoming: readonly string[];
+}
+
+export const CURRICULUM_GROUPS: Record<CurriculumGroupId, CurriculumGroupDetails> = {
+  "llm-fundamentals": {
+    title: "LLM Fundamentals",
+    summary: "How a language model turns text into tokens, vectors, attention and generated text.",
+    upcoming: [],
+  },
+  "prompt-engineering": {
+    title: "Prompt Engineering",
+    summary: "How to instruct a model reliably, and where instructions stop and application code must take over.",
+    upcoming: [
+      "Prompting Techniques",
+      "Context Engineering",
+      "Model Parameters",
+      "Structured Outputs",
+      "Prompt Templates",
+      "Prompt Chaining",
+      "Model Comparison",
+      "Evaluations",
+      "Prompt Versioning and Optimization",
+      "Security and Reliability",
+    ],
+  },
+  "rag-retrieval": {
+    title: "RAG and Retrieval",
+    summary: "Grounding a model's answers in your own documents.",
+    upcoming: ["Document Processing", "Chunking", "Embeddings and Vector Databases", "Semantic Search", "Hybrid Retrieval", "Reranking", "RAG Pipelines", "Graph RAG"],
+  },
+  "agentic-ai-mcp": {
+    title: "Agentic AI and MCP",
+    summary: "Models that call tools, run in loops and coordinate with people and other agents.",
+    upcoming: ["Tool Calling", "Agent Execution Loops", "Workflow Orchestration", "MCP", "Multi-Agent Systems", "Agent Memory", "Human-in-the-Loop Workflows"],
+  },
+  "practical-ai-projects": {
+    title: "Practical AI Projects",
+    summary: "End-to-end applications that combine everything above.",
+    upcoming: ["Resume Parser", "Support Ticket Classifier", "AI SQL Generator", "AI Schema Mapper", "OpenAPI Specification Generator", "AI Code Reviewer"],
+  },
+};
+
+/**
+ * Module IDs in learning-path order, grouped by curriculum group (a test checks that each group's
+ * modules are consecutive and in group order). Also used as the URL segment: /learn/<id>.
+ */
 export const MODULE_IDS = [
   "tokenization",
   "embeddings",
@@ -14,6 +72,8 @@ export const MODULE_IDS = [
   "transformer-blocks",
   "transformer-architectures",
   "llm-inference",
+  "prompt-fundamentals",
+  "messages-and-roles",
 ] as const;
 
 export type ModuleId = (typeof MODULE_IDS)[number];
@@ -31,6 +91,7 @@ export interface ModuleAvailability {
 }
 
 interface ModuleDetails {
+  group: CurriculumGroupId;
   title: string;
   /** One sentence: the module's short description, used on every card and as the page description. */
   summary: string;
@@ -47,13 +108,16 @@ interface ModuleDetails {
 
 export interface LearningModule extends ModuleDetails {
   id: ModuleId;
-  /** 1-based position in the learning path, derived from MODULE_IDS. */
+  /** 1-based position in the whole learning path, derived from MODULE_IDS. Orders prerequisites and the pager. */
   order: number;
+  /** 1-based position within its curriculum group: the number shown to learners ("Module 01"). */
+  groupOrder: number;
 }
 
 // A Record keyed by ModuleId: the compiler rejects a missing or unknown module.
 const MODULE_DETAILS: Record<ModuleId, ModuleDetails> = {
   tokenization: {
+    group: "llm-fundamentals",
     title: "Tokenization",
     summary: "How raw text becomes the integer sequences a model actually reads.",
     introduction:
@@ -70,6 +134,7 @@ const MODULE_DETAILS: Record<ModuleId, ModuleDetails> = {
     featured: true,
   },
   embeddings: {
+    group: "llm-fundamentals",
     title: "Embeddings",
     summary: "How token IDs become vectors that capture meaning.",
     introduction:
@@ -87,6 +152,7 @@ const MODULE_DETAILS: Record<ModuleId, ModuleDetails> = {
     featured: true,
   },
   "positional-encoding": {
+    group: "llm-fundamentals",
     title: "Positional Encoding",
     summary: "How a Transformer knows the order of its tokens.",
     introduction:
@@ -102,6 +168,7 @@ const MODULE_DETAILS: Record<ModuleId, ModuleDetails> = {
     availability: { learn: "lesson", experiment: true, implement: true },
   },
   "self-attention": {
+    group: "llm-fundamentals",
     title: "Self-Attention",
     summary: "How each token gathers information from every other token.",
     introduction:
@@ -121,6 +188,7 @@ const MODULE_DETAILS: Record<ModuleId, ModuleDetails> = {
     featured: true,
   },
   "multi-head-attention": {
+    group: "llm-fundamentals",
     title: "Multi-Head Attention",
     summary: "Why Transformers run several attention operations in parallel.",
     introduction:
@@ -136,6 +204,7 @@ const MODULE_DETAILS: Record<ModuleId, ModuleDetails> = {
     availability: { learn: "lesson", experiment: true, implement: true },
   },
   "transformer-blocks": {
+    group: "llm-fundamentals",
     title: "Transformer Blocks",
     summary: "The repeating unit that stacks into a full model.",
     introduction:
@@ -151,6 +220,7 @@ const MODULE_DETAILS: Record<ModuleId, ModuleDetails> = {
     availability: { learn: "lesson", experiment: true, implement: true },
   },
   "transformer-architectures": {
+    group: "llm-fundamentals",
     title: "Transformer Architectures",
     summary: "Encoder-only, decoder-only and encoder–decoder models compared.",
     introduction:
@@ -167,6 +237,7 @@ const MODULE_DETAILS: Record<ModuleId, ModuleDetails> = {
     featured: true,
   },
   "llm-inference": {
+    group: "llm-fundamentals",
     title: "LLM Inference",
     summary: "How a trained model turns probabilities into generated text.",
     introduction:
@@ -181,11 +252,44 @@ const MODULE_DETAILS: Record<ModuleId, ModuleDetails> = {
     prerequisites: ["tokenization", "transformer-architectures"],
     availability: { learn: "lesson", experiment: true, implement: true },
   },
+  "prompt-fundamentals": {
+    group: "prompt-engineering",
+    title: "Prompt Fundamentals",
+    summary: "What a prompt is made of, and how each part changes what a model is asked to do.",
+    introduction:
+      "A prompt is the text a model conditions on before it generates. This module takes one prompt apart (role, task, context, constraints, examples and output format), shows how it travels through the tokenizer and the Transformer from the first eight modules, and separates what a prompt can request from what only application code can guarantee. It ends with ablation: removing one component at a time, under controlled conditions, to learn what each one contributes.",
+    objectives: [
+      "Explain what a prompt is and how it reaches the model as tokens, embeddings and attention.",
+      "Identify a prompt's role, task, context, constraints, examples and output format, and what each contributes.",
+      "Write a zero-shot prompt and say when examples would help.",
+      "Distinguish prompt engineering from context engineering, and instructions from programmatic guarantees.",
+      "Design a prompt ablation as a controlled experiment, and recognise uncontrolled ones.",
+    ],
+    prerequisites: ["llm-inference"],
+    availability: { learn: "lesson", experiment: true, implement: true },
+  },
+  "messages-and-roles": {
+    group: "prompt-engineering",
+    title: "Messages and Roles",
+    summary: "How chat models receive structured conversations instead of one string.",
+    introduction:
+      "Chat APIs accept a list of messages, each with a role such as system, user, assistant or tool, rather than one block of text. This module explains what each role is for, why every request to a stateless API resends the conversation, how server-managed conversation state differs, and why an instruction's priority says nothing about whether a message's content is true. It uses one short SQL conversation throughout.",
+    objectives: [
+      "Compare a single-string prompt with a structured list of messages.",
+      "Describe system, developer, user, assistant and tool messages, and how providers differ.",
+      "Explain why a stateless request must resend history, and what that costs in context.",
+      "Distinguish instruction priority from factual trust, and an assistant's acknowledgement from an enforced policy.",
+      "Build, reorder, validate and serialise a conversation in TypeScript.",
+    ],
+    prerequisites: ["prompt-fundamentals"],
+    availability: { learn: "lesson", experiment: true, implement: true },
+  },
 };
 
 /** All modules in learning-path order. */
 export const learningModules: readonly LearningModule[] = MODULE_IDS.map((id, index) => ({
   id,
   order: index + 1,
+  groupOrder: MODULE_IDS.slice(0, index + 1).filter((other) => MODULE_DETAILS[other].group === MODULE_DETAILS[id].group).length,
   ...MODULE_DETAILS[id],
 }));

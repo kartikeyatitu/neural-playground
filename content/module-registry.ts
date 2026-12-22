@@ -3,7 +3,16 @@
  * Pure functions over content/modules.ts: no React or Next.js imports, so they are
  * unit-tested directly and usable from Server Components, Client Components and tests.
  */
-import { MODULE_IDS, learningModules, type LearningModule, type ModuleId } from "./modules";
+import {
+  CURRICULUM_GROUPS,
+  CURRICULUM_GROUP_IDS,
+  MODULE_IDS,
+  learningModules,
+  type CurriculumGroupDetails,
+  type CurriculumGroupId,
+  type LearningModule,
+  type ModuleId,
+} from "./modules";
 
 const MODULE_DETAILS_BY_ID = Object.fromEntries(learningModules.map((module) => [module.id, module])) as Record<
   ModuleId,
@@ -136,4 +145,40 @@ export function getAdjacentModules(id: ModuleId): AdjacentModules {
     previous: index > 0 ? learningModules[index - 1] : undefined,
     next: index >= 0 ? learningModules[index + 1] : undefined,
   };
+}
+
+// ── Curriculum groups ────────────────────────────────────────────────────────
+
+export interface CurriculumGroup extends CurriculumGroupDetails {
+  id: CurriculumGroupId;
+  /** 1-based phase number, from CURRICULUM_GROUP_IDS. */
+  phase: number;
+  /** Built modules in this group, in path order. */
+  modules: LearningModule[];
+  /** Built modules plus upcoming topics: the size of the group when complete. */
+  total: number;
+  /** "available" once at least one module is built; otherwise every topic is upcoming. */
+  status: "available" | "upcoming";
+}
+
+/** Every curriculum group in phase order, with its built modules and upcoming topics. */
+export function getCurriculumGroups(): CurriculumGroup[] {
+  return CURRICULUM_GROUP_IDS.map((id, index) => getCurriculumGroupAt(id, index));
+}
+
+function getCurriculumGroupAt(id: CurriculumGroupId, index: number): CurriculumGroup {
+  const details = CURRICULUM_GROUPS[id];
+  const modules = learningModules.filter((learningModule) => learningModule.group === id);
+  return { id, phase: index + 1, ...details, modules, total: modules.length + details.upcoming.length, status: modules.length > 0 ? "available" : "upcoming" };
+}
+
+export function getCurriculumGroup(id: CurriculumGroupId): CurriculumGroup {
+  return getCurriculumGroupAt(id, CURRICULUM_GROUP_IDS.indexOf(id));
+}
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/** "Module 03 of 08": the module's number within its group and the group's planned size. */
+export function moduleNumberLabel(learningModule: Pick<LearningModule, "group" | "groupOrder">): string {
+  return `Module ${pad2(learningModule.groupOrder)} of ${pad2(getCurriculumGroup(learningModule.group).total)}`;
 }

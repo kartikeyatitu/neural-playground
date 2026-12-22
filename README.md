@@ -1,13 +1,30 @@
 # Neural Playground
 
-An interactive course on how large language models and Transformers work, from raw text to
-generated tokens. Every idea is taught three ways: read it, manipulate it, and implement it.
+An interactive course on how large language models work and how to engineer applications with them:
+from raw text to generated tokens, then prompts, retrieval and agents. Every idea is taught three ways:
+read it, manipulate it, and implement it.
 
 **Live:** https://neural-playground-self.vercel.app
 
-**Status:** V1 is complete and released. All 8 modules and all 24 experiences are available.
+**Status:** V1 (Phase 01, LLM Fundamentals) is complete and live: 8 modules, 24 experiences.
+Phase 02, Milestone 01 (curriculum groups, Prompt Fundamentals, Messages and Roles) is implemented on
+`feature/prompt-engineering-foundation` and **not yet merged or deployed**; see
+[`docs/phase-02-milestone-01-report.md`](docs/phase-02-milestone-01-report.md).
 
 ## Curriculum
+
+The curriculum is organised in five phases (curriculum groups). Only built modules have routes;
+planned topics are listed as upcoming.
+
+| Phase | Group | Status |
+|---|---|---|
+| 01 | LLM Fundamentals | 8 modules, live |
+| 02 | Prompt Engineering | 2 of 12 built on the feature branch: Prompt Fundamentals, Messages and Roles. Upcoming: Prompting Techniques, Context Engineering, Model Parameters, Structured Outputs, Prompt Templates, Prompt Chaining, Model Comparison, Evaluations, Prompt Versioning and Optimization, Security and Reliability |
+| 03 | RAG and Retrieval | Upcoming |
+| 04 | Agentic AI and MCP | Upcoming |
+| 05 | Practical AI Projects | Upcoming |
+
+### Phase 01: LLM Fundamentals
 
 | # | Module | Learn | Experiment | Implement |
 |---|---|---|---|---|
@@ -19,6 +36,16 @@ generated tokens. Every idea is taught three ways: read it, manipulate it, and i
 | 06 | Transformer Blocks | 14 sections | 6 explorers | 12 lessons |
 | 07 | Transformer Architectures | 12 sections | 6 explorers | 10 lessons |
 | 08 | LLM Inference | 15 sections | 7 explorers | 12 lessons |
+
+### Phase 02: Prompt Engineering (feature branch)
+
+| # | Module | Learn | Experiment | Implement |
+|---|---|---|---|---|
+| 01 | Prompt Fundamentals | 15 sections | Prompt Builder and ablation | 6 lessons |
+| 02 | Messages and Roles | 12 sections | Message Builder | 6 lessons |
+
+No model is called: the builders construct prompts and message lists deterministically in the browser, and
+no responses, token counts, costs or latencies are shown.
 
 - **Learn:** a written lesson with original figures computed from the module's library, and knowledge checks.
 - **Experiment:** interactive explorers where learners change inputs and see the real computation respond.
@@ -36,7 +63,7 @@ implementations; no learner-typed code is ever evaluated.
 ## Technology
 
 - Next.js 16 (App Router, Cache Components), React 19, strict TypeScript, Tailwind CSS 4, Vitest.
-- Runtime dependencies: only `next`, `react` and `react-dom`. No backend or database; everything runs in the browser.
+- Runtime dependencies: only `next`, `react` and `react-dom`. No backend, database or model API; everything runs in the browser.
 - All mathematics lives in pure, tested libraries under `lib/`; components only render.
 - Deployed on Vercel from `main`.
 
@@ -56,7 +83,8 @@ Read `AGENTS.md` before changing Next.js code: this Next.js version differs from
 
 ## Documentation
 
-- [`docs/project-report.md`](docs/project-report.md): product, architecture, quality status and the V1.1 backlog.
+- [`docs/project-report.md`](docs/project-report.md): product, roadmap, architecture, quality status and backlog.
+- [`docs/phase-02-milestone-01-report.md`](docs/phase-02-milestone-01-report.md): Prompt Engineering foundation milestone, with source references and verification.
 - [`docs/module-experience-standard.md`](docs/module-experience-standard.md): what a complete module contains.
 - [`docs/visual-gap-audit.md`](docs/visual-gap-audit.md): visual audit of all eight modules.
 - [`docs/image-asset-requests.md`](docs/image-asset-requests.md): pending raster artwork requests.

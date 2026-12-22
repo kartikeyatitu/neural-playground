@@ -57,8 +57,8 @@ describe("LLM Inference integration", () => {
     expect(run(true)).toEqual(run(false));
   });
 
-  it("is the last module of V1, after Transformer Architectures", () => {
+  it("is the last LLM Fundamentals module, after Transformer Architectures and before Prompt Fundamentals", () => {
     const { previous, next } = getAdjacentModules("llm-inference");
-    expect([previous?.id, next]).toEqual(["transformer-architectures", undefined]);
+    expect([previous?.id, next?.id]).toEqual(["transformer-architectures", "prompt-fundamentals"]);
   });
 });

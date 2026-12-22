@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { MAP_ARCHITECTURES, MAP_BLOCK, MAP_BLOCK_MODULES, MAP_INPUT, MAP_LOOP, MAP_OUTPUT } from "./curriculum-map";
+import { requireModule } from "./module-registry";
 import { MODULE_IDS } from "./modules";
 
 describe("curriculum map", () => {
   const all = [...MAP_INPUT, ...MAP_BLOCK, ...MAP_OUTPUT].flatMap((s) => s.modules).concat(MAP_LOOP.modules, MAP_ARCHITECTURES.modules, MAP_BLOCK_MODULES);
 
-  it("places every module somewhere", () => {
-    for (const id of MODULE_IDS) expect(all, id).toContain(id);
+  it("places every LLM Fundamentals module somewhere (the map shows the model, not the later phases)", () => {
+    for (const id of MODULE_IDS.filter((id) => requireModule(id).group === "llm-fundamentals")) expect(all, id).toContain(id);
   });
 
   it("treats multi-head attention as the form of the attention layer, not a separate stage", () => {

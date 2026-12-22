@@ -1,47 +1,58 @@
 import type { Metadata } from "next";
 import { ModuleCard } from "@/components/dashboard/ModuleCard";
 import { CurriculumMap } from "@/components/learn/CurriculumMap";
-import { moduleHref } from "@/content/module-registry";
-import { learningModules } from "@/content/modules";
+import { UpcomingTopics } from "@/components/learn/UpcomingTopics";
+import { getCurriculumGroups, moduleHref, moduleNumberLabel } from "@/content/module-registry";
 
 export const metadata: Metadata = {
   title: "Learn",
-  description: "All eight modules of the Neural Playground learning path.",
+  description: "The Neural Playground curriculum: LLM fundamentals, prompt engineering and the phases that follow.",
 };
 
-/** /learn: the full learning path, one card per module. */
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** /learn: the curriculum, one section per group: its built modules as cards, then its upcoming topics. */
 export default function LearnPage() {
+  const groups = getCurriculumGroups();
+  const built = groups.flatMap((group) => group.modules).length;
+
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-10 lg:px-10">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 py-8 sm:px-6 sm:py-10 lg:px-10">
       <header className="flex flex-col gap-3">
-        <h1 className="text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
-          Learning path
-        </h1>
+        <h1 className="text-3xl font-semibold tracking-tight text-fg sm:text-4xl">Learning path</h1>
         <p className="max-w-2xl text-base text-muted sm:text-lg">
-          Eight modules, from turning text into tokens to generating text with a trained
-          model. Each one builds on the last.
+          From how a language model works inside to engineering applications on top of one. {built} modules are available now; later phases are listed as
+          upcoming.
         </p>
       </header>
 
-      <section aria-labelledby="modules-heading">
-        <h2 id="modules-heading" className="sr-only">
-          Modules
-        </h2>
-        <ol className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {learningModules.map((module) => (
-            <li key={module.id} className="flex">
-              <ModuleCard
-                eyebrow={`Module ${String(module.order).padStart(2, "0")}`}
-                title={module.title}
-                description={module.summary}
-                href={moduleHref(module.id)}
-              />
-            </li>
-          ))}
-        </ol>
-      </section>
+      {groups.map((group) => (
+        <section key={group.id} aria-labelledby={`group-${group.id}`} className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <p className="font-mono text-xs tracking-wide text-muted uppercase">
+              Phase {pad(group.phase)} · {group.status === "available" ? `${group.modules.length} of ${group.total} available` : "Upcoming"}
+            </p>
+            <h2 id={`group-${group.id}`} className="text-xl font-semibold text-fg sm:text-2xl">
+              {group.title}
+            </h2>
+            <p className="max-w-3xl text-sm text-muted sm:text-base">{group.summary}</p>
+          </div>
 
-      <CurriculumMap />
+          {group.modules.length > 0 && (
+            <ol className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {group.modules.map((module) => (
+                <li key={module.id} className="flex">
+                  <ModuleCard eyebrow={moduleNumberLabel(module)} title={module.title} description={module.summary} href={moduleHref(module.id)} />
+                </li>
+              ))}
+            </ol>
+          )}
+
+          <UpcomingTopics topics={group.upcoming} label={`Upcoming in ${group.title}`} />
+
+          {group.id === "llm-fundamentals" && <CurriculumMap />}
+        </section>
+      ))}
     </div>
   );
 }

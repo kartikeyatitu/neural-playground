@@ -127,6 +127,26 @@ const COURSES = [
     regions: ["lib/inference/sampling.ts", "lib/inference/kv-cache.ts", "lib/inference/generate.ts", "lib/inference/cost.ts", "lib/transformer/random.ts", "lib/inference-course/candidates.ts"],
     functions: [{ file: "lib/attention/softmax.ts", names: ["softmax"] }],
   },
+  {
+    output: "content/implement/prompt-fundamentals/code-snippets.generated.ts",
+    regions: [
+      "lib/prompting/prompt-builder.ts",
+      "lib/prompting/prompt-builder.test.ts",
+      "lib/prompting/prompt-builder-state.ts",
+      "components/experiments/prompt-fundamentals/PromptBuilderLab.tsx",
+    ],
+    functions: [{ file: "components/implement/shared/CopyButton.tsx", names: ["CopyButton"] }],
+  },
+  {
+    output: "content/implement/messages-and-roles/code-snippets.generated.ts",
+    regions: [
+      "lib/prompting/messages.ts",
+      "lib/prompting/messages.test.ts",
+      "lib/prompting/message-builder-state.ts",
+      "components/experiments/messages-and-roles/MessageBuilderLab.tsx",
+    ],
+    functions: [],
+  },
 ];
 
 for (const course of COURSES) {
