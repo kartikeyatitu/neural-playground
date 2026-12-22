@@ -1,7 +1,12 @@
 # Phase 02 · Milestone 01: Prompt Engineering foundation
 
-**Status:** implemented and stabilized on `feature/prompt-engineering-foundation`, branched from `main` at `69260df`.
-**Not committed, merged or deployed.** The live site does not include any of this yet.
+**Status: complete and live.** Implemented and stabilized on `feature/prompt-engineering-foundation`
+(branched from `main` at `69260df`), committed as `9d2ff1a`, merged in PR #12 as `d6b6741` and deployed to
+production on 22 December 2026. GitHub CI (test, typecheck, lint) and the Vercel preview and production
+deployments passed. On production, all 30 module routes, `/` and `/learn` return 200, and `/learn/unknown` and
+`/learn/rag-pipelines` return 404. The new pages serve their module headers and both builders, and `/learn`
+lists Phases 01–05. The full browser QA described below ran on the identical local production build
+before merging; it was not repeated on production.
 Recorded 22 December 2026.
 
 ## Scope
@@ -298,7 +303,7 @@ Source review changes:
 
 ## Next steps (recommended)
 
-1. **Commit this branch after review.** A pull request runs CI and produces a Vercel preview.
+1. **Done:** reviewed, merged (PR #12, `d6b6741`) and deployed.
 2. **Re-measure prefetched JavaScript after the next Next.js upgrade** using the method above. Revisit if a
    supported client-chunking option appears.
 3. **Next milestone: Prompting Techniques** (few-shot, chain-of-thought and its limits, decomposition).

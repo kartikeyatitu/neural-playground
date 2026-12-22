@@ -7,8 +7,8 @@ read it, manipulate it, and implement it.
 **Live:** https://neural-playground-self.vercel.app
 
 **Status:** V1 (Phase 01, LLM Fundamentals) is complete and live: 8 modules, 24 experiences.
-Phase 02, Milestone 01 (curriculum groups, Prompt Fundamentals, Messages and Roles) is implemented on
-`feature/prompt-engineering-foundation` and **not yet merged or deployed**; see
+Phase 02, Milestone 01 (curriculum groups, Prompt Fundamentals, Messages and Roles) is merged in PR #12 (merge commit `d6b6741`) and live: 10 modules,
+30 experiences; see
 [`docs/phase-02-milestone-01-report.md`](docs/phase-02-milestone-01-report.md).
 
 ## Curriculum
@@ -19,7 +19,7 @@ planned topics are listed as upcoming.
 | Phase | Group | Status |
 |---|---|---|
 | 01 | LLM Fundamentals | 8 modules, live |
-| 02 | Prompt Engineering | 2 of 12 built on the feature branch: Prompt Fundamentals, Messages and Roles. Upcoming: Prompting Techniques, Context Engineering, Model Parameters, Structured Outputs, Prompt Templates, Prompt Chaining, Model Comparison, Evaluations, Prompt Versioning and Optimization, Security and Reliability |
+| 02 | Prompt Engineering | 2 of 12 live: Prompt Fundamentals, Messages and Roles. Upcoming: Prompting Techniques, Context Engineering, Model Parameters, Structured Outputs, Prompt Templates, Prompt Chaining, Model Comparison, Evaluations, Prompt Versioning and Optimization, Security and Reliability |
 | 03 | RAG and Retrieval | Upcoming |
 | 04 | Agentic AI and MCP | Upcoming |
 | 05 | Practical AI Projects | Upcoming |
@@ -37,7 +37,7 @@ planned topics are listed as upcoming.
 | 07 | Transformer Architectures | 12 sections | 6 explorers | 10 lessons |
 | 08 | LLM Inference | 15 sections | 7 explorers | 12 lessons |
 
-### Phase 02: Prompt Engineering (feature branch)
+### Phase 02: Prompt Engineering (live)
 
 | # | Module | Learn | Experiment | Implement |
 |---|---|---|---|---|

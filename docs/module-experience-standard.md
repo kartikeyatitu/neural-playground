@@ -234,10 +234,10 @@ Implementations run as compiled code. Never evaluate learner-supplied code with 
 | 07 Transformer Architectures | Lesson (12 sections in 4 chapters, 15 visualizations, knowledge checks) | Available (6 explorers: families, masks, cross-attention, encoder-only, decoder-only, encoder–decoder) | Available (introduction and 10 lessons in 4 chapters, with code traces) |
 | 08 LLM Inference | Lesson (15 sections in 4 chapters, 22 visualizations, knowledge checks) | Available (7 explorers: softmax and temperature, greedy versus sampling, top-k and top-p, repetition penalty, generation loop, KV cache, cost, memory and latency) | Available (introduction and 12 lessons in 4 chapters, with code traces) |
 
-| P2·01 Prompt Fundamentals | Lesson (15 sections in 3 chapters, 3 figures, 7 questions) | Available on the feature branch (Prompt Builder, ablation comparison) | Available on the feature branch (introduction and 6 guided lessons) |
-| P2·02 Messages and Roles | Lesson (12 sections in 3 chapters, 5 figures, 7 questions) | Available on the feature branch (Message Builder, history comparison) | Available on the feature branch (introduction and 6 guided lessons) |
+| P2·01 Prompt Fundamentals | Lesson (15 sections in 3 chapters, 3 figures, 7 questions) | Available (Prompt Builder, ablation comparison) | Available (introduction and 6 guided lessons) |
+| P2·02 Messages and Roles | Lesson (12 sections in 3 chapters, 5 figures, 7 questions) | Available (Message Builder, history comparison) | Available (introduction and 6 guided lessons) |
 
-All 24 Phase 01 experiences are live (V1, PR #9); the 6 Phase 02 experiences are not merged yet. Modules 06–08's Implement
+All 24 Phase 01 experiences are live (V1, PR #9); the 6 Phase 02 experiences are live (PR #12). Modules 06–08's Implement
 courses share one layout (`TracedLessonContent`, `TracedLesson`) and one structural test suite
 (`describeTracedCourse`). Modules 07–08 run one seeded, untrained model, labelled synthetic
 everywhere it appears.

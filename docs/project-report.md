@@ -1,14 +1,13 @@
 # Neural Playground: product and technical report
 
-As of 21 December 2026. Live at https://neural-playground-self.vercel.app; the live site reflects `main`.
-Repository: `kartikeyatitu/neural-playground` (private). Ten pull requests merged into `main`.
+As of 22 December 2026. Live at https://neural-playground-self.vercel.app; the live site reflects `main`.
+Repository: `kartikeyatitu/neural-playground` (private). Twelve pull requests merged into `main`.
 **V1 is complete and released:** all 8 modules and all 24 Learn, Experiment and Implement experiences are live
 (PR #9, merge commit `6a8a2af`). A final stabilization and polish pass (PR #10, merge commit `8dfd993`, live)
 corrects inference sampling edge cases and lesson wording, and adds Tokenization figures, knowledge checks
 and a curriculum map; see the quality status.
 
-**Phase 02, Milestone 01 (22 December 2026, branch `feature/prompt-engineering-foundation` from `69260df`,
-not yet merged or deployed):** curriculum groups for five phases, and the first two Prompt Engineering
+**Phase 02, Milestone 01 (22 December 2026; PR #12, merge commit `d6b6741`, live):** curriculum groups for five phases, and the first two Prompt Engineering
 modules, Prompt Fundamentals and Messages and Roles, each with Learn, Experiment and Implement. Details,
 source references and verification: `docs/phase-02-milestone-01-report.md`.
 
@@ -27,7 +26,7 @@ The registry (`content/modules.ts`) groups modules into phases. Built modules ha
 | Phase | Group | Status |
 |---|---|---|
 | 01 | LLM Fundamentals | 8 modules, complete and live |
-| 02 | Prompt Engineering | Prompt Fundamentals and Messages and Roles built (feature branch); 10 topics upcoming: Prompting Techniques, Context Engineering, Model Parameters, Structured Outputs, Prompt Templates, Prompt Chaining, Model Comparison, Evaluations, Prompt Versioning and Optimization, Security and Reliability |
+| 02 | Prompt Engineering | Prompt Fundamentals and Messages and Roles live; 10 topics upcoming: Prompting Techniques, Context Engineering, Model Parameters, Structured Outputs, Prompt Templates, Prompt Chaining, Model Comparison, Evaluations, Prompt Versioning and Optimization, Security and Reliability |
 | 03 | RAG and Retrieval | Upcoming: document processing, chunking, embeddings and vector databases, semantic search, hybrid retrieval, reranking, RAG pipelines, Graph RAG |
 | 04 | Agentic AI and MCP | Upcoming: tool calling, agent execution loops, workflow orchestration, MCP, multi-agent systems, agent memory, human-in-the-loop workflows |
 | 05 | Practical AI Projects | Upcoming: resume parser, support ticket classifier, AI SQL generator, AI schema mapper, OpenAPI specification generator, AI code reviewer |
@@ -52,10 +51,10 @@ Each module has three tabs:
 | 7 | Transformer Architectures | Full lesson (12 sections, 4 chapters, 15 figures) | ✅ Live (6 explorers) | ✅ Live (10 lessons in 4 chapters + intro) |
 | 8 | LLM Inference | Full lesson (15 sections, 4 chapters, 22 figures) | ✅ Live (7 explorers) | ✅ Live (12 lessons in 4 chapters + intro) |
 
-| P2·1 | Prompt Fundamentals | Full lesson (15 sections, 3 chapters) | Prompt Builder and ablation (branch) | 6 guided lessons + intro (branch) |
-| P2·2 | Messages and Roles | Full lesson (12 sections, 3 chapters) | Message Builder (branch) | 6 guided lessons + intro (branch) |
+| P2·1 | Prompt Fundamentals | Full lesson (15 sections, 3 chapters) | ✅ Live (Prompt Builder and ablation) | ✅ Live (6 guided lessons + intro) |
+| P2·2 | Messages and Roles | Full lesson (12 sections, 3 chapters) | ✅ Live (Message Builder) | ✅ Live (6 guided lessons + intro) |
 
-All 24 Phase 01 experiences (8 modules × 3) are live. The 6 Phase 02 experiences exist on the feature branch only.
+All 24 Phase 01 experiences (8 modules × 3) are live. The 6 Phase 02 experiences are live (PR #12).
 
 The rest of the site:
 - The dashboard features four modules and summarises the five curriculum groups.
@@ -319,7 +318,7 @@ loop until <eos>, max new tokens or the context limit;  KV cache: prefill once, 
 
 **Implement.** An introduction and 12 lessons: softmax · greedy · temperature · top-k · top-p · seeded sampling · repetition penalty · the generation loop · the KV cache · cached decoding steps · compute and memory estimates · latency metrics. Course logic in `lib/inference-course/`.
 
-### Prompt Engineering · Modules 01–02 (feature branch, not merged)
+### Prompt Engineering · Modules 01–02 (complete, live)
 - **Prompt Fundamentals:** what a prompt is and how it reaches the model, its six components (role, task, context, constraints, examples, output format), zero-shot prompting, prompt versus context engineering, instructions versus programmatic guarantees, ablation and controlled experiments. Running example: the specified PostgreSQL prompt. Experiment: Prompt Builder with three presets, Include switches, live preview, code-point counts, validation, Copy, Reset and a complete-versus-modified comparison.
 - **Messages and Roles:** single string versus messages; system, developer, user, assistant and tool roles; provider differences; conversation history; why an acknowledgement is not a policy; stateless versus server-managed state; instruction priority versus factual trust; history and the context window. Experiment: Message Builder with keyboard-accessible reordering, tool call IDs, history on/off, educational JSON and a with/without-history comparison.
 - **No model calls.** Nothing is sent anywhere; no responses, token counts, costs or latencies are shown. Hand-written assistant turns are labelled.
@@ -338,7 +337,7 @@ loop until <eos>, max new tokens or the context limit;  KV cache: prefill once, 
 - **Framework:** Next.js 16.4.6 (App Router, Turbopack) with `cacheComponents` and `partialPrefetching` on. React 19.3.
 - **Language:** strict TypeScript, with `exactOptionalPropertyTypes` and `noUncheckedIndexedAccess`.
 - **Styling:** Tailwind CSS 4, dark design tokens (`bg-canvas`, `bg-surface`, `text-fg`, `text-muted`, `border-line`, `accent`).
-- **Tests:** Vitest 4 in a node environment. 1,814 tests in 94 files on `main` after PR #10; 1,900 in 101 files on `feature/prompt-engineering-foundation`.
+- **Tests:** Vitest 4 in a node environment. 1,914 tests in 101 files on `main` after PR #12 (1,814 in 94 after PR #10).
 - **Runtime dependencies:** only `next`, `react` and `react-dom`. No chart, 3D or maths libraries. No backend or database.
 - **CI:** GitHub Actions (`quality.yml`) runs test, typecheck and lint on every push and pull request.
 - **Deployment:** Vercel Git integration. Branches get preview deployments, and `main` deploys to production.
@@ -471,7 +470,7 @@ scripts/check-figure-layout.mjs  overlap, containment, wrapping and SVG-text aud
   - All 26 routes return 200 and render without overflow, console errors or preview banners at 1440, 834 and 390 px; all 26 internal link targets return 200.
   - The LLM Inference Learn page, 7 explorers and 13 Implement pages have 0 layout problems at the three widths.
 
-- **Phase 02, Milestone 01 (feature branch, not merged):** see `docs/phase-02-milestone-01-report.md`.
+- **Phase 02, Milestone 01 (PR #12, `d6b6741`, live):** see `docs/phase-02-milestone-01-report.md`. Verified on the local production build before merging; on production, all 30 module routes, `/` and `/learn` return 200 and unknown or upcoming topic URLs return 404.
   - After the stabilization pass: 1,914 tests in 101 files; typecheck, lint, `git diff --check` and snippets exit 0; build exit 0 (41 static pages, all six new routes static).
   - 32 routes × 3 widths without overflow or console errors; 32 internal links 200; unknown and upcoming topic URLs 404; layout checker clean on all 30 module pages except the pre-existing `series` chart text on Positional Encoding at 390 px.
   - JavaScript: every existing page's own JavaScript is unchanged (within 0.2 KB). Pages of Modules 04–08 (except the Multi-Head Attention Learn page) download 29–63 KB decoded / 8.7–20.4 KB gzip more in background prefetches of their Experiment and Implement tabs, because Turbopack re-groups the shared lesson-shell and Implement modules once the new Implement pages share them. With RSC prefetch blocked the sizes are identical. Documented and accepted: no supported Turbopack setting controls this, and the code workarounds cost more (see the milestone report).
@@ -497,6 +496,9 @@ scripts/check-figure-layout.mjs  overlap, containment, wrapping and SVG-text aud
 | #7 | Self-Attention Learn (15 sections), Experiment (6 explorers), Implement (15 lessons) |
 | #8 | Multi-Head Attention Learn (14 sections), Experiment (6 explorers), Implement (12 lessons) |
 | #9 | V1 completion: Transformer Blocks, Transformer Architectures and LLM Inference (Learn, Experiment, Implement) |
+| #10 | V1 final stabilization and visual polish: inference sampling fixes, KV-cache validation, Tokenization figures, knowledge checks, curriculum map |
+| #11 | Docs: record the PR #10 release |
+| #12 | Phase 02, Milestone 01: curriculum groups, Prompt Fundamentals and Messages and Roles (Learn, Experiment, Implement) |
 
 ---
 
