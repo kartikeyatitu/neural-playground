@@ -40,12 +40,15 @@ export function GuidedLesson<Id extends string>({
   total,
   snippets,
   tests,
+  runner,
 }: {
   lesson: GuidedLessonContent<Id>;
   number: number;
   total: number;
   snippets: Readonly<Record<string, CodeSnippet>>;
   tests: ReactNode;
+  /** Optional: the lesson's code run on the learner's own typed input. */
+  runner?: ReactNode;
 }) {
   const related = lesson.related.filter((link) => isHrefAvailable(link.href));
 
@@ -199,6 +202,12 @@ export function GuidedLesson<Id extends string>({
           ))}
         </ul>
       </Part>
+
+      {runner && (
+        <Part title="Run it on your input" kicker="code that runs">
+          {runner}
+        </Part>
+      )}
 
       <Part title="Tests: inputs and expected outputs" kicker="runs the real functions">
         {tests}

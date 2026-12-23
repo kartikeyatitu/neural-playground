@@ -27,7 +27,7 @@ The registry (`content/modules.ts`) groups modules into phases. Built modules ha
 | Phase | Group | Status |
 |---|---|---|
 | 01 | LLM Fundamentals | 8 modules, complete and live |
-| 02 | Prompt Engineering | Prompt Fundamentals and Messages and Roles built (feature branch); 10 topics upcoming: Prompting Techniques, Context Engineering, Model Parameters, Structured Outputs, Prompt Templates, Prompt Chaining, Model Comparison, Evaluations, Prompt Versioning and Optimization, Security and Reliability |
+| 02 | Prompt Engineering | Prompt Fundamentals and Messages and Roles built (Milestone 01); Prompting Techniques on `feature/prompting-techniques` (Milestone 02); 9 topics upcoming: Context Engineering, Model Parameters, Structured Outputs, Prompt Templates, Prompt Chaining, Model Comparison, Evaluations, Prompt Versioning and Optimization, Security and Reliability |
 | 03 | RAG and Retrieval | Upcoming: document processing, chunking, embeddings and vector databases, semantic search, hybrid retrieval, reranking, RAG pipelines, Graph RAG |
 | 04 | Agentic AI and MCP | Upcoming: tool calling, agent execution loops, workflow orchestration, MCP, multi-agent systems, agent memory, human-in-the-loop workflows |
 | 05 | Practical AI Projects | Upcoming: resume parser, support ticket classifier, AI SQL generator, AI schema mapper, OpenAPI specification generator, AI code reviewer |
@@ -54,6 +54,7 @@ Each module has three tabs:
 
 | P2·1 | Prompt Fundamentals | Full lesson (15 sections, 3 chapters) | Prompt Builder and ablation (branch) | 6 guided lessons + intro (branch) |
 | P2·2 | Messages and Roles | Full lesson (12 sections, 3 chapters) | Message Builder (branch) | 6 guided lessons + intro (branch) |
+| P2·3 | Prompting Techniques | Full lesson (20 sections, 4 chapters, 6 figures) | 6 explorers (Milestone 02 branch) | 10 guided lessons + intro, 4 runners (Milestone 02 branch) |
 
 All 24 Phase 01 experiences (8 modules × 3) are live. The 6 Phase 02 experiences exist on the feature branch only.
 
@@ -324,6 +325,12 @@ loop until <eos>, max new tokens or the context limit;  KV cache: prefill once, 
 - **Messages and Roles:** single string versus messages; system, developer, user, assistant and tool roles; provider differences; conversation history; why an acknowledgement is not a policy; stateless versus server-managed state; instruction priority versus factual trust; history and the context window. Experiment: Message Builder with keyboard-accessible reordering, tool call IDs, history on/off, educational JSON and a with/without-history comparison.
 - **No model calls.** Nothing is sent anywhere; no responses, token counts, costs or latencies are shown. Hand-written assistant turns are labelled.
 
+### Prompt Engineering · Module 03: Prompting Techniques (Milestone 02, `feature/prompting-techniques`, not merged)
+- **Learn:** zero-, one- and few-shot prompting; in-context learning versus fine-tuning; selecting, ordering and balancing examples; conflicting demonstrations; role prompting versus API message roles; contrastive examples; Markdown, XML-style and JSON delimiters; trusted versus untrusted content; single- and multi-call decomposition; reasoning guidance and unfaithful explanations; structured plans; generate-and-verify; critique and refinement; prompt chaining; controlled comparison. Each technique is tied back to tokens, attention, the context window and prefill.
+- **Experiment:** six explorers. Shot comparison derives the technique from active examples; role prompting compares personas and shows persona versus message role; contrastive SCIM 2.0 mapping with contradiction checks; delimiter builder with correct XML escaping and a synthetic injection; decomposition with a conceptual multi-call plan; generate-and-verify with hand-written candidates, real validators and a bounded retry.
+- **Implement:** ten guided lessons; four run the code on learner input (`LessonRunner`).
+- **No model calls.** All sample outputs are hand-written and labelled; validators are deterministic code.
+
 ### Product principles (followed throughout)
 - **Honest data.** Illustrative numbers are labelled. The site never claims compatibility with production tokenizers.
 - **True maths vs pictures.** Similarity is always computed from the original vectors, never from projected screen points. This is enforced by the type system.
@@ -338,7 +345,7 @@ loop until <eos>, max new tokens or the context limit;  KV cache: prefill once, 
 - **Framework:** Next.js 16.4.6 (App Router, Turbopack) with `cacheComponents` and `partialPrefetching` on. React 19.3.
 - **Language:** strict TypeScript, with `exactOptionalPropertyTypes` and `noUncheckedIndexedAccess`.
 - **Styling:** Tailwind CSS 4, dark design tokens (`bg-canvas`, `bg-surface`, `text-fg`, `text-muted`, `border-line`, `accent`).
-- **Tests:** Vitest 4 in a node environment. 1,814 tests in 94 files on `main` after PR #10; 1,900 in 101 files on `feature/prompt-engineering-foundation`.
+- **Tests:** Vitest 4 in a node environment. 1,914 tests in 101 files on `main` after PR #12; 1,972 in 104 files on `feature/prompting-techniques`.
 - **Runtime dependencies:** only `next`, `react` and `react-dom`. No chart, 3D or maths libraries. No backend or database.
 - **CI:** GitHub Actions (`quality.yml`) runs test, typecheck and lint on every push and pull request.
 - **Deployment:** Vercel Git integration. Branches get preview deployments, and `main` deploys to production.
@@ -359,6 +366,7 @@ app/(workspace)/
   learn/llm-inference/           dedicated routes
   learn/prompt-fundamentals/     dedicated routes (Phase 02)
   learn/messages-and-roles/      dedicated routes (Phase 02)
+  learn/prompting-techniques/    dedicated routes (Phase 02, Milestone 02)
 content/                         typed data: modules, lessons, Implement lesson content, presets
   modules.ts                     curriculum groups, module catalogue, availability flags (what is published)
   module-registry.ts             experiences, status, hrefs, prerequisites, curriculum groups and numbering
@@ -379,7 +387,8 @@ lib/                             pure logic, no React
   transformer/, transformer-course/       Module 6 library and course
   architectures/, architectures-course/   Module 7 library and course
   inference/, inference-course/           Module 8 library and course
-  prompting/                     prompt construction, message manipulation, and both builders' reducers
+  prompting/                     prompt construction, messages, demonstrations, personas, contrastive examples,
+                                 delimiters, decomposition, validators, list operations and all lab reducers
   prompting-course/              reference tests for the two Phase 02 Implement courses
   visualization/                 renderer-neutral 3D/4D engine
 components/
@@ -444,7 +453,9 @@ scripts/check-figure-layout.mjs  overlap, containment, wrapping and SVG-text aud
 
 9. **Guided Implement lessons for application code.** Phase 02 courses use `GuidedLessonContent` and `GuidedLesson`: real code, line-by-line walkthrough, data flow, computed worked example, concepts, complexity, alternatives, runnable tests, exercises, mistakes and a quiz. `lib/prompting-course/courses.test.ts` checks snippet freshness, verbatim walkthrough lines, every reference test, links and quiz shape.
 
-10. **Static Learn figures stay on the server.** The Phase 02 figures (`components/prompting/PromptingFigure.tsx`) are Server Components; only the two builders are Client Components.
+10. **Static Learn figures stay on the server.** The Phase 02 figures (`components/prompting/PromptingFigure.tsx`) are Server Components; only the interactive labs (the two builders and the Prompting Techniques lab) are Client Components.
+
+11. **Prompting Techniques derive, never store.** The shot technique is computed from the active demonstrations; mode buttons only switch examples on or off. Generic immutable list operations (`lib/prompting/list-ops.ts`) serve demonstrations, contrastive examples and task steps, and one focus hook (`useFocusAfterChange`) handles keyboard reordering in all three editors.
 
 ### Engineering rules followed
 - No new dependencies without approval.
@@ -470,6 +481,11 @@ scripts/check-figure-layout.mjs  overlap, containment, wrapping and SVG-text aud
   - 1,797 tests in 91 files pass; `npm run typecheck`, `npm run lint`, `npm run build` (35 static pages) and `git diff --check` exit 0.
   - All 26 routes return 200 and render without overflow, console errors or preview banners at 1440, 834 and 390 px; all 26 internal link targets return 200.
   - The LLM Inference Learn page, 7 explorers and 13 Implement pages have 0 layout problems at the three widths.
+
+- **Phase 02, Milestone 02: Prompting Techniques (`feature/prompting-techniques`, not merged):** see `docs/phase-02-milestone-02-report.md`.
+  - 1,972 tests in 104 files; typecheck, lint, `git diff --check`, snippets and build exit 0 (44 static pages; the three new routes static).
+  - 35 routes × 3 widths without overflow or console errors; all internal links 200; unknown and upcoming URLs 404; layout checker clean on the new pages and every explorer tab.
+  - JavaScript: every existing route identical to `main` (route JS with prefetch blocked, totals and gzip); new routes 475.0 / 531.0 / 515.7 KB route JS (Learn / Experiment / Implement).
 
 - **Phase 02, Milestone 01 (feature branch, not merged):** see `docs/phase-02-milestone-01-report.md`.
   - After the stabilization pass: 1,914 tests in 101 files; typecheck, lint, `git diff --check` and snippets exit 0; build exit 0 (41 static pages, all six new routes static).

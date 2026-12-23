@@ -29,11 +29,12 @@ describe("curriculum groups", () => {
     for (const m of fundamentals.modules) expect(m.availability).toEqual({ learn: "lesson", experiment: true, implement: true });
   });
 
-  it("has Prompt Engineering available with two built modules and ten upcoming topics", () => {
+  it("has Prompt Engineering available with three built modules and nine upcoming topics", () => {
     const group = getCurriculumGroup("prompt-engineering");
     expect(group.status).toBe("available");
-    expect(group.modules.map((m) => m.title)).toEqual(["Prompt Fundamentals", "Messages and Roles"]);
-    expect(group.upcoming).toHaveLength(10);
+    expect(group.modules.map((m) => m.title)).toEqual(["Prompt Fundamentals", "Messages and Roles", "Prompting Techniques"]);
+    expect(group.upcoming).toHaveLength(9);
+    expect(group.upcoming).not.toContain("Prompting Techniques");
     expect(group.total).toBe(12);
     for (const m of group.modules) {
       expect(m.availability).toEqual({ learn: "lesson", experiment: true, implement: true });
@@ -69,6 +70,7 @@ describe("curriculum groups", () => {
     expect(moduleNumberLabel(requireModule("llm-inference"))).toBe("Module 08 of 08");
     expect(moduleNumberLabel(requireModule("prompt-fundamentals"))).toBe("Module 01 of 12");
     expect(moduleNumberLabel(requireModule("messages-and-roles"))).toBe("Module 02 of 12");
+    expect(moduleNumberLabel(requireModule("prompting-techniques"))).toBe("Module 03 of 12");
   });
 
   it("serves the new modules at their dedicated routes, and keeps every existing route", () => {
@@ -82,5 +84,6 @@ describe("curriculum groups", () => {
   it("only lists earlier modules as prerequisites of the new modules", () => {
     expect(requireModule("prompt-fundamentals").prerequisites).toEqual(["llm-inference"]);
     expect(requireModule("messages-and-roles").prerequisites).toEqual(["prompt-fundamentals"]);
+    expect(requireModule("prompting-techniques").prerequisites).toEqual(["messages-and-roles"]);
   });
 });

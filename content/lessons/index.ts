@@ -13,6 +13,7 @@ import { tokenizationLesson } from "./tokenization";
 import { transformerBlocksLesson } from "./transformer-blocks";
 import { messagesAndRolesLesson } from "./messages-and-roles";
 import { promptFundamentalsLesson } from "./prompt-fundamentals";
+import { promptingTechniquesLesson } from "./prompting-techniques";
 import type { Lesson, LessonBlock, PipelineOutput, TokenPiece } from "./types";
 
 const LESSONS: Partial<Record<ModuleId, Lesson>> = {
@@ -26,6 +27,7 @@ const LESSONS: Partial<Record<ModuleId, Lesson>> = {
   "llm-inference": llmInferenceLesson,
   "prompt-fundamentals": promptFundamentalsLesson,
   "messages-and-roles": messagesAndRolesLesson,
+  "prompting-techniques": promptingTechniquesLesson,
 };
 
 export function getLesson(id: ModuleId): Lesson | undefined {
@@ -107,9 +109,14 @@ function blockText(block: LessonBlock): string[] {
     case "multiHead":
     case "llm":
     case "tokenization":
-    case "prompting":
       // Figures: the caption and note are read; numbers and labels are glanced at.
       return [block.figure.caption, block.figure.note ?? ""];
+    case "prompting": {
+      const f = block.figure;
+      // A technique profile is prose in a grid: every item is read.
+      if (f.kind === "profile") return [f.technique, ...f.advantages, ...f.limitations, ...f.useCases, ...f.mistakes];
+      return [f.caption, f.note];
+    }
   }
 }
 

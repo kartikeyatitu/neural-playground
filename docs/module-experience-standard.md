@@ -180,7 +180,14 @@ libraries. Raster artwork, if added, follows `docs/image-asset-requests.md`.
   trace): real code, walkthrough, data flow, computed worked example, concepts, complexity, alternatives,
   runnable tests, exercises with solutions, mistakes and a quiz.
 - **Reordering** uses labelled Up/Down buttons, restores focus after each move and announces the result
-  in a polite live region; no drag and drop.
+  in a polite live region; no drag and drop. Shared list operations live in `lib/prompting/list-ops.ts` and
+  the focus hook in `components/experiments/prompting-techniques/ui.tsx`.
+- **Sample outputs are labelled.** Any output shown as if from a model (examples, generate-and-verify
+  candidates) is written by hand and says so; validators that check them are real code.
+- **The technique is derived, never stored.** Labels such as zero-, one- or few-shot are computed from the
+  data actually placed in the prompt.
+- **Delimiters are not described as security.** Escaping keeps structure intact; the page always says the
+  model can still follow injected text.
 
 ## Experiment: explore interactively
 
@@ -236,6 +243,7 @@ Implementations run as compiled code. Never evaluate learner-supplied code with 
 
 | P2·01 Prompt Fundamentals | Lesson (15 sections in 3 chapters, 3 figures, 7 questions) | Available on the feature branch (Prompt Builder, ablation comparison) | Available on the feature branch (introduction and 6 guided lessons) |
 | P2·02 Messages and Roles | Lesson (12 sections in 3 chapters, 5 figures, 7 questions) | Available on the feature branch (Message Builder, history comparison) | Available on the feature branch (introduction and 6 guided lessons) |
+| P2·03 Prompting Techniques | Lesson (20 sections in 4 chapters, 6 figures, 9 questions) | On `feature/prompting-techniques` (6 explorers: shots, roles, contrastive, delimiters, decomposition, generate and verify) | On `feature/prompting-techniques` (introduction and 10 guided lessons, 4 with learner-input runners) |
 
 All 24 Phase 01 experiences are live (V1, PR #9); the 6 Phase 02 experiences are not merged yet. Modules 06–08's Implement
 courses share one layout (`TracedLessonContent`, `TracedLesson`) and one structural test suite

@@ -147,6 +147,22 @@ const COURSES = [
     ],
     functions: [],
   },
+  {
+    output: "content/implement/prompting-techniques/code-snippets.generated.ts",
+    regions: [
+      "lib/prompting/demonstrations.ts",
+      "lib/prompting/personas.ts",
+      "lib/prompting/contrastive.ts",
+      "lib/prompting/delimiters.ts",
+      "lib/prompting/decomposition.ts",
+      "lib/prompting/list-ops.ts",
+      "lib/prompting/verify.ts",
+      "lib/prompting/techniques-state.ts",
+      "lib/prompting/techniques.test.ts",
+      "components/experiments/prompting-techniques/ui.tsx",
+    ],
+    functions: [],
+  },
 ];
 
 for (const course of COURSES) {

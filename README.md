@@ -10,6 +10,8 @@ read it, manipulate it, and implement it.
 Phase 02, Milestone 01 (curriculum groups, Prompt Fundamentals, Messages and Roles) is implemented on
 `feature/prompt-engineering-foundation` and **not yet merged or deployed**; see
 [`docs/phase-02-milestone-01-report.md`](docs/phase-02-milestone-01-report.md).
+Phase 02, Milestone 02 (Prompting Techniques) is implemented on `feature/prompting-techniques` and **not
+yet merged or deployed**; see [`docs/phase-02-milestone-02-report.md`](docs/phase-02-milestone-02-report.md).
 
 ## Curriculum
 
@@ -19,7 +21,7 @@ planned topics are listed as upcoming.
 | Phase | Group | Status |
 |---|---|---|
 | 01 | LLM Fundamentals | 8 modules, live |
-| 02 | Prompt Engineering | 2 of 12 built on the feature branch: Prompt Fundamentals, Messages and Roles. Upcoming: Prompting Techniques, Context Engineering, Model Parameters, Structured Outputs, Prompt Templates, Prompt Chaining, Model Comparison, Evaluations, Prompt Versioning and Optimization, Security and Reliability |
+| 02 | Prompt Engineering | Prompt Fundamentals and Messages and Roles (Milestone 01); Prompting Techniques (Milestone 02, feature branch). Upcoming: Context Engineering, Model Parameters, Structured Outputs, Prompt Templates, Prompt Chaining, Model Comparison, Evaluations, Prompt Versioning and Optimization, Security and Reliability |
 | 03 | RAG and Retrieval | Upcoming |
 | 04 | Agentic AI and MCP | Upcoming |
 | 05 | Practical AI Projects | Upcoming |
@@ -43,6 +45,7 @@ planned topics are listed as upcoming.
 |---|---|---|---|---|
 | 01 | Prompt Fundamentals | 15 sections | Prompt Builder and ablation | 6 lessons |
 | 02 | Messages and Roles | 12 sections | Message Builder | 6 lessons |
+| 03 | Prompting Techniques (Milestone 02, feature branch) | 20 sections | 6 explorers | 10 lessons |
 
 No model is called: the builders construct prompts and message lists deterministically in the browser, and
 no responses, token counts, costs or latencies are shown.
@@ -85,6 +88,7 @@ Read `AGENTS.md` before changing Next.js code: this Next.js version differs from
 
 - [`docs/project-report.md`](docs/project-report.md): product, roadmap, architecture, quality status and backlog.
 - [`docs/phase-02-milestone-01-report.md`](docs/phase-02-milestone-01-report.md): Prompt Engineering foundation milestone, with source references and verification.
+- [`docs/phase-02-milestone-02-report.md`](docs/phase-02-milestone-02-report.md): Prompting Techniques milestone, with source references, bundle measurements and verification.
 - [`docs/module-experience-standard.md`](docs/module-experience-standard.md): what a complete module contains.
 - [`docs/visual-gap-audit.md`](docs/visual-gap-audit.md): visual audit of all eight modules.
 - [`docs/image-asset-requests.md`](docs/image-asset-requests.md): pending raster artwork requests.
