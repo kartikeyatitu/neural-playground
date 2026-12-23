@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import { CODE_SNIPPETS as MR_SNIPPETS } from "../../content/implement/messages-and-roles/code-snippets.generated";
 import { MR_LESSONS } from "../../content/implement/messages-and-roles/lessons";
 import { CODE_SNIPPETS as PF_SNIPPETS } from "../../content/implement/prompt-fundamentals/code-snippets.generated";
+import { CODE_SNIPPETS as PT_SNIPPETS } from "../../content/implement/prompting-techniques/code-snippets.generated";
+import { PT_LESSONS } from "../../content/implement/prompting-techniques/lessons";
+import { TECHNIQUE_COURSE_LESSON_IDS, TECHNIQUE_COURSE_TESTS, TECHNIQUE_RUNNERS } from "./techniques-registry";
 import { PF_LESSONS } from "../../content/implement/prompt-fundamentals/lessons";
 import type { GuidedLessonContent } from "../../content/implement/types";
 import { getLesson } from "../../content/lessons";
@@ -26,13 +29,15 @@ const COURSES: {
   lessons: readonly GuidedLessonContent<string>[];
   snippets: Readonly<Record<string, { file: string; code: string }>>;
   tests: Readonly<Record<string, readonly CourseTest[]>>;
-  module: "prompt-fundamentals" | "messages-and-roles";
+  module: "prompt-fundamentals" | "messages-and-roles" | "prompting-techniques";
+  explorers: readonly string[];
 }[] = [
-  { name: "Prompt Fundamentals", ids: PROMPT_COURSE_LESSON_IDS, lessons: PF_LESSONS, snippets: PF_SNIPPETS, tests: PROMPT_COURSE_TESTS, module: "prompt-fundamentals" },
-  { name: "Messages and Roles", ids: MESSAGE_COURSE_LESSON_IDS, lessons: MR_LESSONS, snippets: MR_SNIPPETS, tests: MESSAGE_COURSE_TESTS, module: "messages-and-roles" },
+  { name: "Prompt Fundamentals", ids: PROMPT_COURSE_LESSON_IDS, lessons: PF_LESSONS, snippets: PF_SNIPPETS, tests: PROMPT_COURSE_TESTS, module: "prompt-fundamentals", explorers: ["builder", "ablation"] },
+  { name: "Messages and Roles", ids: MESSAGE_COURSE_LESSON_IDS, lessons: MR_LESSONS, snippets: MR_SNIPPETS, tests: MESSAGE_COURSE_TESTS, module: "messages-and-roles", explorers: ["builder", "compare"] },
+  { name: "Prompting Techniques", ids: TECHNIQUE_COURSE_LESSON_IDS, lessons: PT_LESSONS, snippets: PT_SNIPPETS, tests: TECHNIQUE_COURSE_TESTS, module: "prompting-techniques", explorers: ["shots", "roles", "contrastive", "delimiters", "decomposition", "verify"] },
 ];
 
-describe.each(COURSES)("$name Implement course", ({ ids, lessons, snippets, tests, module }) => {
+describe.each(COURSES)("$name Implement course", ({ ids, lessons, snippets, tests, module, explorers }) => {
   it("has one lesson per registry ID, in order", () => {
     expect(lessons.map((l) => l.id)).toEqual([...ids]);
   });
@@ -85,8 +90,21 @@ describe.each(COURSES)("$name Implement course", ({ ids, lessons, snippets, test
         expect(isHrefAvailable(href), href).toBe(true);
         const [path, hash] = href.split("#");
         if (path === `/learn/${module}` && hash) expect(learnSections, href).toContain(hash);
-        if (path === `/learn/${module}/experiment` && hash) expect(["builder", "ablation", "compare"], href).toContain(hash);
+        if (path === `/learn/${module}/experiment` && hash) expect(explorers, href).toContain(hash);
       }
     }
+  });
+});
+
+describe("Prompting Techniques runners", () => {
+  it("run on their default inputs and samples without failing", () => {
+    for (const [id, runner] of Object.entries(TECHNIQUE_RUNNERS)) {
+      expect(runner.run(runner.inputs.map((input) => input.defaultValue)), id).toMatchObject({ ok: true });
+      for (const sample of runner.samples) expect(runner.run(sample.values), `${id}: ${sample.label}`).toMatchObject({ ok: true });
+    }
+  });
+
+  it("report invalid learner input as a message instead of throwing", () => {
+    expect(TECHNIQUE_RUNNERS["bounded-retry"]?.run(["a | b", "0"])).toMatchObject({ ok: false });
   });
 });

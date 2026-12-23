@@ -14,14 +14,15 @@ import { getLesson } from "./lessons";
 import { MODULE_IDS, learningModules } from "./modules";
 
 describe("learning module catalogue", () => {
-  it("has the ten modules in learning-path order: eight LLM Fundamentals, then two Prompt Engineering", () => {
+  it("has the eleven modules in learning-path order: eight LLM Fundamentals, then three Prompt Engineering", () => {
     expect(learningModules.map((m) => m.id)).toEqual([...MODULE_IDS]);
-    expect(learningModules).toHaveLength(10);
-    expect(learningModules.map((m) => m.order)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-    expect(learningModules.map((m) => m.groupOrder)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 1, 2]);
+    expect(learningModules).toHaveLength(11);
+    expect(learningModules.map((m) => m.order)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(learningModules.map((m) => m.groupOrder)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 3]);
     expect(learningModules.slice(8).map((m) => [m.id, m.group])).toEqual([
       ["prompt-fundamentals", "prompt-engineering"],
       ["messages-and-roles", "prompt-engineering"],
+      ["prompting-techniques", "prompt-engineering"],
     ]);
   });
 
@@ -114,7 +115,7 @@ describe("getExperienceStatus", () => {
   });
 
   it("reports an overview, not a full lesson, for modules without one", () => {
-    const started = ["tokenization", "embeddings", "positional-encoding", "self-attention", "multi-head-attention", "transformer-blocks", "transformer-architectures", "llm-inference", "prompt-fundamentals", "messages-and-roles"];
+    const started = ["tokenization", "embeddings", "positional-encoding", "self-attention", "multi-head-attention", "transformer-blocks", "transformer-architectures", "llm-inference", "prompt-fundamentals", "messages-and-roles", "prompting-techniques"];
     for (const id of MODULE_IDS.filter((id) => !started.includes(id))) {
       expect(getExperienceStatus(id, "learn")).toBe("overview");
       expect(getExperienceStatus(id, "experiment")).toBe("upcoming");
@@ -179,8 +180,9 @@ describe("getAdjacentModules", () => {
 
   it("continues across curriculum groups and has no next module at the end of the path", () => {
     expect(getAdjacentModules("prompt-fundamentals").previous?.id).toBe("llm-inference");
-    const { previous, next } = getAdjacentModules("messages-and-roles");
-    expect(previous?.id).toBe("prompt-fundamentals");
+    expect(getAdjacentModules("messages-and-roles").next?.id).toBe("prompting-techniques");
+    const { previous, next } = getAdjacentModules("prompting-techniques");
+    expect(previous?.id).toBe("messages-and-roles");
     expect(next).toBeUndefined();
   });
 });

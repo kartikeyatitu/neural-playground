@@ -30,7 +30,6 @@ export const CURRICULUM_GROUPS: Record<CurriculumGroupId, CurriculumGroupDetails
     title: "Prompt Engineering",
     summary: "How to instruct a model reliably, and where instructions stop and application code must take over.",
     upcoming: [
-      "Prompting Techniques",
       "Context Engineering",
       "Model Parameters",
       "Structured Outputs",
@@ -74,6 +73,7 @@ export const MODULE_IDS = [
   "llm-inference",
   "prompt-fundamentals",
   "messages-and-roles",
+  "prompting-techniques",
 ] as const;
 
 export type ModuleId = (typeof MODULE_IDS)[number];
@@ -282,6 +282,22 @@ const MODULE_DETAILS: Record<ModuleId, ModuleDetails> = {
       "Build, reorder, validate and serialise a conversation in TypeScript.",
     ],
     prerequisites: ["prompt-fundamentals"],
+    availability: { learn: "lesson", experiment: true, implement: true },
+  },
+  "prompting-techniques": {
+    group: "prompt-engineering",
+    title: "Prompting Techniques",
+    summary: "Examples, roles, delimiters, decomposition and verification: what each technique changes, and how to compare them.",
+    introduction:
+      "A prompt can show the model examples, assign it a persona, separate instructions from untrusted documents, break a task into steps, or pair it with a check that catches bad output. This module builds each technique from the prompt components of Module 01 and the messages of Module 02, explains it in terms of tokens, attention and the context window, and is explicit about its limits: none of them changes the model's weights, more examples are not always better, and only application code can guarantee anything.",
+    objectives: [
+      "Write zero-, one- and few-shot prompts, and choose, order and diversify demonstrations.",
+      "Distinguish in-context learning from fine-tuning, and a persona from an API message role.",
+      "Use contrastive examples and delimiters, and explain why delimiters are not a security boundary.",
+      "Decompose a task into steps in one call or several, and introduce prompt chaining.",
+      "Pair generation with deterministic verification and a bounded retry, and compare techniques with controlled evaluations.",
+    ],
+    prerequisites: ["messages-and-roles"],
     availability: { learn: "lesson", experiment: true, implement: true },
   },
 };
