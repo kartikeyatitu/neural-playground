@@ -49,13 +49,17 @@ planned topics are listed as upcoming.
 
 Prompt Engineering also has an unnumbered workspace, the **Prompt Studio** (`/playground/prompt-studio`):
 build a provider-neutral model request, check it against the model capability registry and the server
-limits, and inspect the exact request JSON. It does not call a model yet. See
-`docs/phase-02-prompt-studio-report.md`.
+limits, and inspect the exact request JSON. See `docs/phase-02-prompt-studio-report.md`.
 
 Behind it sits a secure execution backend (`POST /api/llm/generate`, `/api/llm/session`) with
-server-only configuration, signed access-code sessions, request guards, rate limits, concurrency leases
-and a provider interface. No provider is wired in, so execution is unavailable everywhere. Settings are
-documented in `.env.example` (placeholders only); see `docs/phase-02-m3-secure-backend-report.md`.
+server-only configuration, signed access-code sessions, request guards, one request deadline, rate
+limits, concurrency leases and a provider interface (`docs/phase-02-m3-secure-backend-report.md`). An
+Anthropic adapter built on the official `@anthropic-ai/sdk` runs non-streaming requests and reports the
+provider's actual token usage and the measured duration
+(`docs/phase-02-m4-anthropic-integration-report.md`). It runs only when `LLM_ENABLED=true`,
+`LLM_PROVIDER=anthropic` and a server-only `ANTHROPIC_API_KEY` are all set, never on preview deployments.
+No deployment sets them yet, so execution is unavailable everywhere. Settings are documented in
+`.env.example` (placeholders only).
 
 No model is called: the builders construct prompts and message lists deterministically in the browser, and
 no responses, token counts, costs or latencies are shown.
