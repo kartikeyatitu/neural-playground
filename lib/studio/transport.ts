@@ -87,6 +87,8 @@ export async function sendGenerate(body: Record<string, unknown>, fetchFn: Fetch
     return signal.aborted ? { kind: "cancelled" } : { kind: "unavailable", message: "The server could not be reached." };
   }
   const json: unknown = await r.json().catch(() => null);
+  // Cancelled while the body was still downloading: the body read fails, but this is a cancellation.
+  if (signal.aborted) return { kind: "cancelled" };
   const response = r.ok ? responseOf(json) : null;
   if (response) return { kind: "completed", response, clientMs: Math.round(now() - started) };
   const error = errorOf(json);

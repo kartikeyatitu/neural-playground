@@ -60,6 +60,19 @@ describe("generate", () => {
     expect(await sendGenerate({}, fixed(json(error("invalid-request", "Bad.", { fields: [{ path: "model", message: "x" }, "junk"] }), 400)), signal, now)).toMatchObject({ fields: [{ path: "model", message: "x" }] });
   });
 
+  it("reports cancellation when the browser aborts while the body is downloading (PR #17 review)", async () => {
+    const controller = new AbortController();
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(new TextEncoder().encode('{"response":'));
+        controller.abort();
+        c.error(new DOMException("The operation was aborted.", "AbortError"));
+      },
+    });
+    const outcome = await sendGenerate({}, fixed(new Response(body, { status: 200, headers: { "content-type": "application/json" } })), controller.signal, now);
+    expect(outcome).toEqual({ kind: "cancelled" });
+  });
+
   it("reports cancellation when the browser aborts, and an unreachable server otherwise", async () => {
     const controller = new AbortController();
     controller.abort();

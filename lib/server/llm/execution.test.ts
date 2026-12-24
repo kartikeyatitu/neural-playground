@@ -215,6 +215,30 @@ describe("POST /api/llm/generate: rate limits and concurrency", () => {
     expect(t.store.size().leases).toBe(0);
   });
 
+  it("starts the lease when the work starts, so a slow upload cannot backdate it (PR #17 review)", async () => {
+    const t = setup({ scenario: { kind: "success", delayMs: 10_000 } });
+    // A body that takes 40 s to arrive: longer than the lease lifetime (30 s deadline + 5 s).
+    let sent = false;
+    const slow = new ReadableStream<Uint8Array>({
+      async pull(c) {
+        if (sent) {
+          c.close();
+          return;
+        }
+        await new Promise((r) => setTimeout(r, 40_000));
+        sent = true;
+        c.enqueue(new TextEncoder().encode(body()));
+      },
+    });
+    const first = t.handle(post(t.cookie(), slow));
+    await vi.advanceTimersByTimeAsync(41_000); // body done at 40 s; provider runs until 50 s
+    const second = await t.handle(post(t.cookie()));
+    expect(second.status).toBe(429); // the first request's lease is live, not already expired
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect((await first).status).toBe(200);
+    expect(t.store.size().leases).toBe(0);
+  });
+
   it("maps timeouts to 504 and keeps capacity held while a provider that ignores cancellation is still running", async () => {
     const t = setup({ scenario: { kind: "ignores-cancellation", delayMs: 3_000 }, env: { LLM_REQUEST_TIMEOUT_MS: "1000" } });
     const pending = t.handle(post(t.cookie()));

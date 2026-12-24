@@ -349,7 +349,7 @@ Rate tokens are spent even by invalid requests. That is deliberate, because inva
 
 | Command | Exit code |
 | --- | --- |
-| `npm run test` | 0 (2,223 tests in 125 files; +73 in M3) |
+| `npm run test` | 0 (2,225 tests in 125 files; +75 in M3) |
 | `npm run typecheck` | 0 |
 | `npm run lint` | 0 |
 | `npm run snippets` | 0 (no generated changes) |
@@ -392,6 +392,13 @@ The Studio's +7.7 KB is the transport, the new states and the sign-in form. Serv
 
 The production state looks as it did in M2, by design. Captures at 1440, 834 and 390 px are in the session scratchpad (`m3-shots/`); they are local QA artefacts and are not committed.
 
+### PR #17 review fixes
+
+| Finding (Vercel Agent) | Fix | Regression test |
+| --- | --- | --- |
+| Cancelling after the response headers but during the body download showed "Server unavailable" | `sendGenerate` returns "cancelled" whenever the signal has aborted, including during the body read | transport.test.ts "…while the body is downloading" fails without the fix |
+| A slow upload backdated the concurrency lease, so it could expire while the provider was running and let a second request start | The lease is acquired with the current time, not the time before the body was read | execution.test.ts "…a slow upload cannot backdate it" fails without the fix |
+
 ## 8. Known limitations and risks
 
 - Instance-local limits are not global. Distributed limits need approval of a shared store.
@@ -401,6 +408,7 @@ The production state looks as it did in M2, by design. Captures at 1440, 834 and
 - The client key for sign-in limits trusts `x-forwarded-for`, which Vercel sets. Elsewhere it can be spoofed, so it only throttles and never authorizes.
 - No retries yet: `maxProviderRetries` is honoured from M4, inside the same deadline.
 - The 499 status is non-standard; clients never see it.
+- Reading the body has no deadline of its own: a very slow upload is bounded only by the platform's `maxDuration` (60 s). The rate limit and the lease (taken after the body) keep it from consuming model capacity.
 - Untested: real provider behaviour, Vercel cold starts and multi-instance behaviour, screen readers, Safari, Firefox and touch devices.
 
 ## 9. Next milestone

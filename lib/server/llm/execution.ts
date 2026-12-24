@@ -106,7 +106,9 @@ export function createGenerateHandler(deps: ExecutionDeps): (request: Request) =
       const capabilities = findModel(parsed.value.model);
       if (!capabilities) return fail(llmError("invalid-request", "The model is not available."), "model");
 
-      const lease = deps.store.acquire(`code:${codeId}`, requestId, nowMs, limits.concurrency);
+      // The current time, not the time before the body was read: a slow upload must not backdate the
+      // lease, or it could expire while the provider is still running.
+      const lease = deps.store.acquire(`code:${codeId}`, requestId, deps.now(), limits.concurrency);
       if (!lease.acquired) {
         return lease.reason === "instance-busy"
           ? fail(llmError("busy", "The server is busy. Try again shortly.", { retryAfterMs: 2_000 }), "instance-busy", { status: 503 })
