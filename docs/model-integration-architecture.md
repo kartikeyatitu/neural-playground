@@ -5,7 +5,7 @@
 - Revision 2. The architecture direction was accepted with eight amendments, and this revision incorporates them and the Figma design review.
 - **M1 is merged** (PR #15): the contract, the capability registry, validation, policy and the bounded limiters, all pure `lib/llm/` code. Two review findings from PR #15 are fixed on `feature/prompt-studio` (see C4 and the Prompting Techniques report).
 - **M2 is merged** (PR #16, live): the Prompt Studio frontend at `/playground/prompt-studio` (§11).
-- **M3 is implemented** on `feature/secure-model-execution`, awaiting independent review: the secure execution backend (§12 and `docs/phase-02-m3-secure-backend-report.md`).
+- **M3 is merged** (PR #17, live with execution disabled): the secure execution backend (§12 and `docs/phase-02-m3-secure-backend-report.md`).
 - Nothing calls a model. No provider SDK is installed and no key exists. The API routes exist, but production wiring has no provider, so they answer "not available" whatever the configuration.
 
 Branch: `feature/model-integration-foundation` (from `main` at `97e6c97`). The same branch closes
@@ -460,7 +460,7 @@ and acceptance criteria. **Implemented** marks M1 code.
 | --- | --- | --- | --- | --- | --- |
 | M1 | Contract and limits | C1–C4, C6 as pure `lib/llm/` modules with tests | No | None | Merged (PR #15); review fixes on `feature/prompt-studio` |
 | M2 | Prompt Studio frontend | C11; the route, sidebar entry and Learning Hub card; all no-network Figma states | No | None | Implemented on `feature/prompt-studio`; awaiting independent review. The draft handoff from Experiments moves to M6 |
-| M3 | Secure server skeleton | C5, C8, C9, and the C10 client. The test provider is injected by tests only and never wired into a route (the earlier "refused in production" idea was replaced by never wiring it) | No | None | Implemented on `feature/secure-model-execution`; awaiting review |
+| M3 | Secure server skeleton | C5, C8, C9, and the C10 client. The test provider is injected by tests only and never wired into a route (the earlier "refused in production" idea was replaced by never wiring it) | No | None | Merged (PR #17); live with no provider wired |
 | M4 | Anthropic adapter, non-streaming | C7 `generate`, wiring, the manual smoke test | Yes, after the gate | `@anthropic-ai/sdk` | Dependency approval; §8 checklist verified |
 | M5 | Streaming and cancellation | C7 `stream`, SSE, idle timeout, end-to-end cancel | Yes | None | M4 review |
 | M6 | Curriculum integration and hardening | C12; firewall rule; client-bundle secret check | Yes | None | M5 review |
@@ -578,7 +578,7 @@ Verification of the closure, on this branch:
 - The Studio route loads 498.5 KB of route JS, or 512.4 KB including prefetch.
 - Workspace links use `prefetch={false}`. Without it, every page prefetched the Studio's client code (+37.4 KB).
 
-## 12. M3: Secure execution backend (implemented, `feature/secure-model-execution`)
+## 12. M3: Secure execution backend (merged, PR #17)
 
 The full report, with diagrams, excerpts, the threat model and the test evidence, is `docs/phase-02-m3-secure-backend-report.md`.
 

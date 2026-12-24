@@ -1,6 +1,6 @@
 # Phase 02 · Model Integration M3: Secure model execution backend
 
-**Status:** implemented on `feature/secure-model-execution`, from `main` at `b2a01c7` (24 December 2026). The pull request is awaiting independent review.
+**Status:** merged as PR #17 (`68bc098`, 25 December 2026), built on `feature/secure-model-execution` from `main` at `b2a01c7`. Live in production with no provider wired, so execution is unavailable.
 
 **Not enabled anywhere.** No provider SDK is installed, no external model API is called, and no API key exists. Production wiring has `provider: null`, so even `LLM_ENABLED=true` with complete configuration answers "not available".
 
