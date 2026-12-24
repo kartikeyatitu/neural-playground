@@ -2,15 +2,19 @@
  * Reference tests and runners for the Prompting Techniques Implement course. Every test and runner
  * calls compiled TypeScript; learner input is parsed as plain text and never evaluated.
  */
-import { SCIM_EXAMPLES, TICKET_LABELS } from "../../content/prompt-engineering/techniques-presets";
+import { SCIM_EXAMPLES, SHADOWED_TICKET_RULE, TICKET_LABELS, TICKET_RULES } from "../../content/prompt-engineering/techniques-presets";
 import type { CourseTest, RunnerOutput, RunnerSpec } from "../course/course-tests";
+import { ChainError, combineOutputs } from "../prompting/async-chain";
+import { countCalls, validateChain, type CallStep } from "../prompting/chain-plan";
 import { buildContrastiveSection, findContrastiveIssues } from "../prompting/contrastive";
 import { buildDecomposedPrompt, planMultiCall } from "../prompting/decomposition";
+import { evaluateRules, findRuleIssues, formatRules, implies, matchCondition } from "../prompting/decision-rules";
 import { escapeXml, findInjectionHints, formatDelimited, markdownFence } from "../prompting/delimiters";
 import { activeDemonstrations, buildShotPrompt, findDemonstrationIssues, formatDemonstration, shotTechnique, type Demonstration } from "../prompting/demonstrations";
 import { moveItem, removeItem } from "../prompting/list-ops";
 import { composeRolePrompt, personaPlacements } from "../prompting/personas";
 import { textStats } from "../prompting/prompt-builder";
+import { buildReasoningPrompt, evaluateArithmetic, extractFinalAnswer, normalizeAnswer, sameNumber, verifyCalculations, voteOnAnswers } from "../prompting/reasoning";
 import { runGenerateVerify, validateJsonFields, validateLabel, validateReadOnlySql } from "../prompting/verify";
 
 export const TECHNIQUE_COURSE_LESSON_IDS = [
@@ -24,11 +28,16 @@ export const TECHNIQUE_COURSE_LESSON_IDS = [
   "immutable-examples",
   "deterministic-validation",
   "bounded-retry",
+  "decision-rules",
+  "reasoning-extraction",
+  "self-consistency-arithmetic",
+  "async-chains",
 ] as const;
 export type TechniqueCourseLessonId = (typeof TECHNIQUE_COURSE_LESSON_IDS)[number];
 
 const d = (id: string, input: string, output: string, enabled = true): Demonstration => ({ id, input, output, enabled });
 const ids = (items: readonly { id: string }[]) => items.map((i) => i.id);
+const step = (id: string): CallStep => ({ kind: "call", id, label: id, hypotheticalMs: 0 });
 const isOk = (c: string) => (c === "ok" ? { valid: true, errors: [] } : { valid: false, errors: [`bad: ${c}`] });
 
 export const TECHNIQUE_COURSE_TESTS: Readonly<Record<TechniqueCourseLessonId, readonly CourseTest[]>> = {
@@ -84,6 +93,39 @@ export const TECHNIQUE_COURSE_TESTS: Readonly<Record<TechniqueCourseLessonId, re
     { call: "runGenerateVerify([], isOk, 2).outcome", expected: { kind: "value", value: "no-candidates" }, why: "Nothing to try.", run: () => runGenerateVerify([], isOk, 2).outcome },
     { call: 'runGenerateVerify(["a"], isOk, 0)', expected: { kind: "throws" }, why: "A limit below 1 is invalid.", run: () => runGenerateVerify(["a"], isOk, 0) },
   ],
+  "decision-rules": [
+    { call: 'evaluateRules(TICKET_RULES, "Please refund the duplicate charge.").label', expected: { kind: "value", value: "billing" }, why: "Rule 1 does not match; rule 2 finds “refund”.", run: () => evaluateRules(TICKET_RULES, "Please refund the duplicate charge.").label },
+    { call: 'evaluateRules(TICKET_RULES, "How do I change my photo?")', expected: { kind: "value", value: { source: "fallback", label: "other" } }, why: "No rule matches, so the fallback decides.", run: () => evaluateRules(TICKET_RULES, "How do I change my photo?") },
+    { call: 'evaluateRules(TICKET_RULES, "Locked out after a refund").label', expected: { kind: "value", value: "account-access" }, why: "Both rules match; the earlier one wins.", run: () => evaluateRules(TICKET_RULES, "Locked out after a refund").label },
+    { call: 'matchCondition({ kind: "containsAll", terms: [] }, "anything")', expected: { kind: "value", value: null }, why: "“All of nothing” never matches.", run: () => matchCondition({ kind: "containsAll", terms: [] }, "anything") },
+    { call: "findRuleIssues(rules + shadowed rule).map(i => i.code)", expected: { kind: "value", value: ["unreachable"] }, why: "“password reset email” always contains “password reset”, caught by rule 1.", run: () => findRuleIssues({ ...TICKET_RULES, rules: [...TICKET_RULES.rules, SHADOWED_TICKET_RULE] }).map((i) => i.code) },
+    { call: 'implies(any["charged"], any["charged twice"])', expected: { kind: "value", value: false }, why: "A broader later rule is not covered by a narrower earlier one.", run: () => implies({ kind: "containsAny", terms: ["charged"] }, { kind: "containsAny", terms: ["charged twice"] }) },
+  ],
+  "reasoning-extraction": [
+    { call: 'extractFinalAnswer("Total: 103\\nAnswer: 20.6")', expected: { kind: "value", value: { ok: true, answer: "20.6" } }, why: "Exactly one Answer line.", run: () => extractFinalAnswer("Total: 103\nAnswer: 20.6") },
+    { call: 'extractFinalAnswer("Answer: 20.6\\nAnswer: 20.4")', expected: { kind: "value", value: { ok: false, reason: "multiple" } }, why: "Two answers are ambiguous; neither is chosen.", run: () => extractFinalAnswer("Answer: 20.6\nAnswer: 20.4") },
+    { call: 'extractFinalAnswer("The average is about 21.")', expected: { kind: "value", value: { ok: false, reason: "missing" } }, why: "Prose is never mined for a number.", run: () => extractFinalAnswer("The average is about 21.") },
+    { call: '["20.60", "1,200", " Billing. "].map(normalizeAnswer)', expected: { kind: "value", value: ["20.6", "1200", "billing"] }, why: "Numbers and text in canonical form.", run: () => ["20.60", "1,200", " Billing. "].map(normalizeAnswer) },
+    { call: 'buildReasoningPrompt({ mode: "direct", … }) ends with the question', expected: { kind: "value", value: true }, why: "The question always comes last.", run: () => buildReasoningPrompt({ instruction: "I", question: "Q?", mode: "direct" }).endsWith("Question: Q?") },
+  ],
+  "self-consistency-arithmetic": [
+    { call: 'voteOnAnswers(["Answer: 5", "Answer: 5", "Answer: 6"]).verdict', expected: { kind: "value", value: { kind: "strict-majority", answer: "5", count: 2 } }, why: "2 of 3 is more than half.", run: () => voteOnAnswers(["Answer: 5", "Answer: 5", "Answer: 6"]).verdict },
+    { call: 'voteOnAnswers(["Answer: 5", "Answer: 5", "no answer", "Answer: 6"]).verdict.kind', expected: { kind: "value", value: "plurality" }, why: "2 of 4 is not more than half: the malformed sample counts.", run: () => voteOnAnswers(["Answer: 5", "Answer: 5", "no answer", "Answer: 6"]).verdict.kind },
+    { call: 'voteOnAnswers(["Answer: 5", "Answer: 6"]).verdict.kind', expected: { kind: "value", value: "tie" }, why: "Ties are reported, never broken silently.", run: () => voteOnAnswers(["Answer: 5", "Answer: 6"]).verdict.kind },
+    { call: 'evaluateArithmetic("2 + 3 × 4")', expected: { kind: "value", value: { ok: true, value: 14 } }, why: "× binds tighter than +.", run: () => evaluateArithmetic("2 + 3 × 4") },
+    { call: 'evaluateArithmetic("5760 / 0").ok', expected: { kind: "value", value: false }, why: "Division by zero is an error, not Infinity.", run: () => evaluateArithmetic("5760 / 0").ok },
+    { call: "sameNumber(0.1 + 0.2, 0.3)", expected: { kind: "value", value: true }, why: "Equal after rounding to two decimals.", run: () => sameNumber(0.1 + 0.2, 0.3) },
+    { call: 'verifyCalculations("18 × 40 = 760").map(c => c.status)', expected: { kind: "value", value: ["wrong"] }, why: "18 × 40 is 720.", run: () => verifyCalculations("18 × 40 = 760").map((c) => c.status) },
+  ],
+  "async-chains": [
+    { call: 'combineOutputs(["a", "b"], ["1", "2"])', expected: { kind: "value", value: "[a]\n1\n\n[b]\n2" }, why: "Branch order, not finishing order.", run: () => combineOutputs(["a", "b"], ["1", "2"]) },
+    { call: 'new ChainError("exhausted", "f", "…") is an Error with a code', expected: { kind: "value", value: [true, "exhausted", "f"] }, why: "A subclass keeps instanceof Error and adds data.", run: () => {
+      const e = new ChainError("exhausted", "f", "No attempt passed.");
+      return [e instanceof Error, e.code, e.stepId];
+    } },
+    { call: "validateChain(refine with maxAttempts 0)[0].code", expected: { kind: "value", value: "invalid-attempts" }, why: "runChain refuses this plan before any request.", run: () => validateChain({ kind: "refine", id: "f", body: step("g"), check: "c", maxAttempts: 0 })[0]?.code },
+    { call: "countCalls(parallel of 2 inside refine × 3)", expected: { kind: "value", value: { min: 2, max: 6 } }, why: "Parallel saves time, not calls; refine multiplies the worst case.", run: () => countCalls({ kind: "refine", id: "f", body: { kind: "parallel", id: "p", branches: [step("a"), step("b")] }, check: "c", maxAttempts: 3 }) },
+  ],
 };
 
 const rows = (pairs: readonly (readonly [string, string])[]): RunnerOutput => ({ ok: true, rows: pairs.map(([label, value]) => ({ label, value })) });
@@ -125,6 +167,56 @@ export const TECHNIQUE_RUNNERS: Readonly<Partial<Record<TechniqueCourseLessonId,
     run: ([sql = ""]) => {
       const result = validateReadOnlySql(sql, ["salary"]);
       return rows([["valid", String(result.valid)], ...result.errors.map((e, i): [string, string] => [`error ${i + 1}`, e])]);
+    },
+  },
+  "decision-rules": {
+    intro: "Type a support ticket. The ticket rules are evaluated in order by code; the same rules as prompt text are shown for comparison.",
+    inputs: [{ label: "Ticket", defaultValue: "I was charged twice and now I'm locked out." }],
+    samples: [
+      { label: "Bug", values: ["The export button does nothing."] },
+      { label: "Nothing matches", values: ["How do I change my photo?"] },
+    ],
+    run: ([ticket = ""]) => {
+      const decision = evaluateRules(TICKET_RULES, ticket);
+      return rows([
+        ["label", decision.label],
+        ["decided by", decision.source === "rule" ? `rule ${decision.ruleId} (${decision.matchedTerms.join(", ")})` : "fallback"],
+        ["rules as prompt text", formatRules(TICKET_RULES)],
+      ]);
+    },
+  },
+  "reasoning-extraction": {
+    intro: "Type a response with lines separated by “|”. The extractor needs exactly one line starting with “Answer:”.",
+    inputs: [{ label: "Response lines", defaultValue: "Revenue: 48 × 120 = 5760 | Answer: 10,920" }],
+    samples: [
+      { label: "Two answers", values: ["Answer: 5 | Answer: 6"] },
+      { label: "No answer line", values: ["The profit is about 900."] },
+    ],
+    run: ([raw = ""]) => {
+      const extraction = extractFinalAnswer(raw.split("|").join("\n"));
+      return rows(extraction.ok ? [["extracted", extraction.answer], ["normalised", normalizeAnswer(extraction.answer)]] : [["extracted", "nothing"], ["reason", extraction.reason]]);
+    },
+  },
+  "self-consistency-arithmetic": {
+    intro: "Type sampled responses separated by “|”, and one arithmetic expression. Votes are counted against all samples; the expression is parsed by the restricted grammar.",
+    inputs: [
+      { label: "Responses", defaultValue: "Answer: 10920 | Answer: 10,920 | Answer: 12120 | no answer" },
+      { label: "Expression", defaultValue: "(48 × 120) - (2400 + 1800 + 650)" },
+    ],
+    samples: [
+      { label: "Tie", values: ["Answer: 5 | Answer: 6", "1 / 0"] },
+      { label: "Exponent", values: ["Answer: 1", "1e3"] },
+    ],
+    run: ([raw = "", expression = ""]) => {
+      const vote = voteOnAnswers(raw.split("|"));
+      const v = vote.verdict;
+      const verdict = v.kind === "no-valid-answers" ? "no valid answers" : v.kind === "tie" ? `tie between ${v.answers.join(" and ")} (${v.count} each)` : `${v.kind}: ${v.answer} (${v.count} of ${vote.total})`;
+      const evaluated = evaluateArithmetic(expression);
+      return rows([
+        ["verdict", verdict],
+        ["invalid samples", String(vote.invalid.length)],
+        ["expression", evaluated.ok ? String(evaluated.value) : `error: ${evaluated.error}`],
+      ]);
     },
   },
   "bounded-retry": {

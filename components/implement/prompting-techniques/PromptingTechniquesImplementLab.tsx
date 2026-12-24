@@ -23,7 +23,7 @@ function Introduction() {
       </ol>
       <p className="text-sm leading-6 text-muted">
         Each lesson has the real code, a line-by-line walkthrough, the data flow, a worked example computed by the code, complexity, alternatives, tests you can run, exercises and a knowledge
-        check. Four lessons also run their code on input you type.
+        check. Seven lessons also run their code on input you type.
       </p>
     </div>
   );
@@ -40,7 +40,7 @@ export function PromptingTechniquesImplementLab() {
         <h2 className="text-xl font-semibold tracking-tight text-fg sm:text-2xl">Prompting Techniques Implementation Lab</h2>
         <p className="max-w-3xl text-base leading-7 text-muted">
           Implement the techniques in TypeScript: typed demonstrations, derived techniques, formatting, personas, contrastive sets, safe delimiters, decomposition, immutable lists, deterministic
-          validators and a bounded retry loop.
+          validators, a bounded retry loop, decision rules, answer extraction, self-consistency voting, arithmetic checks and an async chain executor.
         </p>
       </header>
       <Callout
