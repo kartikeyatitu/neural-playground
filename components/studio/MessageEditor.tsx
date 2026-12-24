@@ -26,7 +26,7 @@ function FieldError({ id, errors }: { id: string; errors: readonly LlmFieldError
  * in the provider-neutral contract, so it stays first and has no Move controls; the other cards are
  * the `messages` list, reorderable with buttons (no drag and drop), with focus kept on the control.
  */
-export function MessageEditor({ state, errors, dispatch, onRun, onReset, headingId }: { state: StudioState; errors: readonly LlmFieldError[]; dispatch: Dispatch; onRun: () => void; onReset: () => void; headingId: string }) {
+export function MessageEditor({ state, errors, dispatch, onRun, onReset, onCancel, running, headingId }: { state: StudioState; errors: readonly LlmFieldError[]; dispatch: Dispatch; onRun: () => void; onReset: () => void; onCancel: () => void; running: boolean; headingId: string }) {
   const focus = useFocusAfterChange();
   const baseId = useId();
   const errorsAt = (prefix: string) => errors.filter((e) => e.path === prefix || e.path.startsWith(`${prefix}.`));
@@ -166,12 +166,19 @@ export function MessageEditor({ state, errors, dispatch, onRun, onReset, heading
         + Add message
       </button>
       <div className="grid grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)] gap-2">
-        <button type="button" onClick={onRun} className={primaryButtonClass}>
-          Run prompt
+        {/* Submitting: Run is disabled and Cancel replaces Reset, as the design's Submitting state specifies. */}
+        <button type="button" onClick={onRun} disabled={running} aria-disabled={running} className={primaryButtonClass}>
+          {running ? "Running…" : "Run prompt"}
         </button>
-        <button type="button" onClick={onReset} className={secondaryButtonClass}>
-          Reset
-        </button>
+        {running ? (
+          <button type="button" onClick={onCancel} className={secondaryButtonClass}>
+            Cancel
+          </button>
+        ) : (
+          <button type="button" onClick={onReset} className={secondaryButtonClass}>
+            Reset
+          </button>
+        )}
       </div>
     </StudioPanel>
   );

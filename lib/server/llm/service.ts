@@ -1,0 +1,117 @@
+import "server-only";
+
+/**
+ * The LLM service: runs one provider call for a request that has already passed every guard. It
+ * owns the deadline, cancellation, timing and the validation of what the provider returned. It does
+ * not authorize or apply policy (the execution pipeline does, once), so there is no second path
+ * around those checks; it only ever receives requests from that pipeline.
+ */
+import type { LlmError, LlmRequest, LlmResponse, LlmStopReason, LlmUsage } from "../../llm/contract";
+import type { ModelCapabilities } from "../../llm/models";
+import { effectiveEffort } from "../../llm/policy";
+import { llmError } from "../http/response";
+import { ProviderError, type LlmProvider } from "./provider";
+
+// #region service-types
+export type ExecutionResult = { readonly ok: true; readonly response: LlmResponse } | { readonly ok: false; readonly error: LlmError; readonly diagnostic: string };
+
+export interface Execution {
+  /** Settles at the latest at the deadline, even if the provider ignores cancellation. */
+  readonly result: Promise<ExecutionResult>;
+  /**
+   * Settles when the provider's own work has finished (or failed). After a timeout this can be
+   * later than `result`: capacity must not be released before it (see the lease handling).
+   */
+  readonly settled: Promise<void>;
+}
+
+export interface ServiceOptions {
+  readonly provider: LlmProvider;
+  readonly timeoutMs: number;
+  /** Monotonic milliseconds, injected so tests control time. */
+  readonly now: () => number;
+}
+
+/** Upper bound on returned text, independent of any provider: far above any allowed output. */
+export const MAX_RESPONSE_TEXT = 1_000_000;
+const STOP_REASONS: readonly LlmStopReason[] = ["end", "max-tokens", "refusal", "other"];
+// #endregion
+
+// #region normalize-output
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const count = (v: unknown): number | null | undefined => (v === null ? null : typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : undefined);
+
+/**
+ * Validates raw provider output and builds the contract response. Timing is the service's own
+ * measurement, never a provider claim. Returns null for anything malformed.
+ */
+export function normalizeProviderOutput(raw: unknown, totalMs: number): LlmResponse | null {
+  if (!isRecord(raw)) return null;
+  const { text, stopReason, model, usage, providerRequestId } = raw;
+  if (typeof text !== "string" || text.length > MAX_RESPONSE_TEXT || !text.isWellFormed()) return null;
+  const stop = STOP_REASONS.find((s) => s === stopReason);
+  if (!stop || typeof model !== "string" || model === "" || model.length > 100) return null;
+  if (providerRequestId !== null && (typeof providerRequestId !== "string" || providerRequestId.length > 200)) return null;
+  if (!isRecord(usage)) return null;
+  const parsed = { input: count(usage.inputTokens), output: count(usage.outputTokens), read: count(usage.cacheReadInputTokens), write: count(usage.cacheWriteInputTokens) };
+  if (parsed.input === undefined || parsed.output === undefined || parsed.read === undefined || parsed.write === undefined) return null;
+  const tokens: LlmUsage = { inputTokens: parsed.input, outputTokens: parsed.output, cacheReadInputTokens: parsed.read, cacheWriteInputTokens: parsed.write };
+  return { model, text, stopReason: stop, usage: tokens, timing: { totalMs, timeToFirstTokenMs: null }, providerRequestId };
+}
+// #endregion
+
+// #region execute-generation
+/**
+ * Starts one provider call. The provider receives a signal that aborts on the deadline or when the
+ * caller's signal aborts. `result` races the provider against that abort, because Promise.race alone
+ * would not stop the losing promise; `settled` tracks the provider's real completion separately.
+ */
+export function executeGeneration(request: LlmRequest, model: ModelCapabilities, callerSignal: AbortSignal, options: ServiceOptions): Execution {
+  const controller = new AbortController();
+  const started = options.now();
+  let reason: "timeout" | "cancelled" | null = null;
+  const abort = (why: "timeout" | "cancelled") => {
+    if (reason === null) reason = why;
+    controller.abort(new Error(why));
+  };
+  const onCallerAbort = () => abort("cancelled");
+  const timer = setTimeout(() => abort("timeout"), options.timeoutMs);
+  if (callerSignal.aborted) abort("cancelled");
+  else callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+
+  // Promise.resolve().then(...) turns a synchronous throw inside generate() into a rejection.
+  const work = Promise.resolve().then(() => options.provider.generate({ request, model, effort: effectiveEffort(request, model), signal: controller.signal }));
+  const settled = work.then(
+    () => undefined,
+    () => undefined,
+  );
+  void settled.finally(() => {
+    clearTimeout(timer);
+    callerSignal.removeEventListener("abort", onCallerAbort);
+  });
+
+  const aborted = new Promise<ExecutionResult>((resolve) => {
+    const finish = () => {
+      const why = reason ?? "cancelled";
+      resolve(why === "timeout" ? { ok: false, error: llmError("timeout", "The model did not answer in time."), diagnostic: "deadline" } : { ok: false, error: llmError("cancelled", "The request was cancelled."), diagnostic: "caller-aborted" });
+    };
+    if (controller.signal.aborted) finish();
+    else controller.signal.addEventListener("abort", finish, { once: true });
+  });
+
+  const completed = work.then(
+    (raw): ExecutionResult => {
+      const response = normalizeProviderOutput(raw, Math.max(0, Math.round(options.now() - started)));
+      return response ? { ok: true, response } : { ok: false, error: llmError("invalid-provider-response", "The model service returned an invalid response."), diagnostic: "invalid-output" };
+    },
+    (error: unknown): ExecutionResult => {
+      if (reason !== null) return reason === "timeout" ? { ok: false, error: llmError("timeout", "The model did not answer in time."), diagnostic: "deadline" } : { ok: false, error: llmError("cancelled", "The request was cancelled."), diagnostic: "caller-aborted" };
+      if (error instanceof ProviderError) return { ok: false, error: llmError(error.kind === "rejected" ? "provider-rejected" : "provider-unavailable", error.kind === "rejected" ? "The model service rejected the request." : "The model service is unavailable."), diagnostic: `provider-${error.kind}` };
+      return { ok: false, error: llmError("provider-unavailable", "The model service is unavailable."), diagnostic: "provider-unexpected" };
+    },
+  );
+
+  // Whichever settles first wins; a provider that answers after the deadline is ignored.
+  return { result: Promise.race([completed, aborted]), settled };
+}
+// #endregion

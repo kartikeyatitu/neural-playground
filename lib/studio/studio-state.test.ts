@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { STUDIO_EXAMPLE } from "../../content/prompt-engineering/studio-presets";
-import { DEFAULT_POLICY, type RequestPolicy } from "../llm/policy";
+import { DEFAULT_POLICY } from "../llm/policy";
 import { parseLlmRequest } from "../llm/validate";
-import { buildStudioRequest, deriveStudioView, describePath, evaluateRun, initialStudioState, studioReducer, type StudioAction, type StudioState } from "./studio-state";
+import { buildStudioRequest, deriveStudioView, describePath, initialStudioState, planRun, studioReducer, type StudioAction, type StudioState } from "./studio-state";
 
 const start = () => initialStudioState(DEFAULT_POLICY.defaultModel);
 const apply = (state: StudioState, ...actions: StudioAction[]) => actions.reduce(studioReducer, state);
-const enabled: RequestPolicy = { ...DEFAULT_POLICY, enabled: true };
 
 // #region tests-studio-state
 describe("Prompt Studio draft and request", () => {
@@ -84,17 +83,37 @@ describe("Prompt Studio runs (no network in this milestone)", () => {
     expect(Object.keys(s.lastRun ?? {})).toEqual(["outcome", "requestJson"]);
   });
 
-  it("still sends nothing when a policy is enabled, because there is no transport yet", () => {
-    expect(evaluateRun(start(), enabled)).toEqual({ kind: "blocked", reason: "Sending requests arrives in a later milestone." });
+  it("sends only when the server says execution is available and the browser is signed in", () => {
+    expect(planRun(start(), DEFAULT_POLICY)).toEqual({ kind: "local", outcome: { kind: "blocked", reason: "Model execution is not available yet." } });
+    const available = apply(start(), { type: "execution", status: { executionAvailable: true, signedIn: false } });
+    expect(planRun(available, DEFAULT_POLICY)).toEqual({ kind: "local", outcome: { kind: "access-required", message: "Sign in with an access code to run prompts." } });
+    const signedIn = apply(start(), { type: "execution", status: { executionAvailable: true, signedIn: true } });
+    expect(planRun(signedIn, DEFAULT_POLICY)).toEqual({ kind: "send", body: buildStudioRequest(signedIn) });
   });
 
-  it("reports validation and limit errors before the kill switch", () => {
-    const blank = apply(start(), { type: "edit", id: "m1", content: " " }, { type: "run", policy: DEFAULT_POLICY });
+  it("reports validation and limit errors before anything else", () => {
+    const signedIn = apply(start(), { type: "execution", status: { executionAvailable: true, signedIn: true } });
+    const blank = apply(signedIn, { type: "edit", id: "m1", content: " " }, { type: "run", policy: DEFAULT_POLICY });
     expect(blank.lastRun?.outcome).toEqual({ kind: "invalid", errors: [{ path: "messages[0].content", message: "is empty." }] });
-    const tooMany = evaluateRun(apply(start(), { type: "maxOutputTokens", value: "4096" }), DEFAULT_POLICY);
-    expect(tooMany).toEqual({ kind: "invalid", errors: [{ path: "settings.maxOutputTokens", message: "maxOutputTokens can be at most 2048." }] });
-    const prefill = evaluateRun(apply(start(), { type: "add" }), DEFAULT_POLICY);
-    expect(prefill.kind).toBe("invalid");
+    expect(planRun(apply(signedIn, { type: "maxOutputTokens", value: "4096" }), DEFAULT_POLICY)).toEqual({ kind: "local", outcome: { kind: "invalid", errors: [{ path: "settings.maxOutputTokens", message: "maxOutputTokens can be at most 2048." }] } });
+    expect(planRun(apply(signedIn, { type: "add" }), DEFAULT_POLICY).kind).toBe("local");
+  });
+
+  it("tracks one in-flight run and records the server's outcome", () => {
+    const signedIn = apply(start(), { type: "execution", status: { executionAvailable: true, signedIn: true } });
+    const sending = apply(signedIn, { type: "run", policy: DEFAULT_POLICY });
+    expect(sending.lastRun?.outcome).toEqual({ kind: "submitting" });
+    expect(apply(sending, { type: "run", policy: DEFAULT_POLICY })).toBe(sending);
+    const limited = apply(sending, { type: "remote", outcome: { kind: "rate-limited", message: "Slow down.", retryAfterSeconds: 6 } });
+    expect(limited.lastRun?.outcome).toMatchObject({ kind: "rate-limited", retryAfterSeconds: 6 });
+    expect(limited.announcement).toBe("Rate limited. Try again in 6 seconds.");
+    expect(apply(limited, { type: "remote", outcome: { kind: "cancelled" } })).toBe(limited);
+  });
+
+  it("drops the signed-in state when the server says access is required", () => {
+    const signedIn = apply(start(), { type: "execution", status: { executionAvailable: true, signedIn: true } }, { type: "run", policy: DEFAULT_POLICY });
+    const expired = apply(signedIn, { type: "remote", outcome: { kind: "access-required", message: "Sign in." } });
+    expect(expired.execution).toEqual({ executionAvailable: true, signedIn: false });
   });
 });
 

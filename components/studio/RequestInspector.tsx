@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import { CopyButton } from "@/components/implement/shared/CopyButton";
 import type { RequestPolicy } from "@/lib/llm/policy";
-import type { StudioState, StudioView } from "@/lib/studio/studio-state";
+import { STATUS_LABELS, type StudioState, type StudioView } from "@/lib/studio/studio-state";
 import { DetailRow, tabPanelProps, Tabs, type TabItem } from "./ui";
 
 type InspectorTab = "request" | "response" | "details";
@@ -38,15 +38,18 @@ export function RequestInspector({ state, view, policy }: { state: StudioState; 
             <pre className="max-h-80 overflow-auto rounded-lg bg-canvas p-3 font-mono text-[12.5px] leading-5 whitespace-pre-wrap break-words text-fg">{view.requestJson}</pre>
           </div>
         )}
-        {tab === "response" && (
-          <div className="flex flex-col gap-1 rounded-lg bg-canvas p-3">
-            <p className="text-sm text-fg">No response.</p>
-            <p className="text-xs text-muted">No model has been called, so there is no response body to inspect.</p>
-          </div>
-        )}
+        {tab === "response" &&
+          (state.lastRun?.outcome.kind === "completed" ? (
+            <pre className="max-h-80 overflow-auto rounded-lg bg-canvas p-3 font-mono text-[12.5px] leading-5 whitespace-pre-wrap break-words text-fg">{JSON.stringify(state.lastRun.outcome.response, null, 2)}</pre>
+          ) : (
+            <div className="flex flex-col gap-1 rounded-lg bg-canvas p-3">
+              <p className="text-sm text-fg">No response.</p>
+              <p className="text-xs text-muted">No model has been called, so there is no response body to inspect.</p>
+            </div>
+          ))}
         {tab === "details" && (
           <dl className="rounded-lg bg-canvas p-3">
-            <DetailRow label="Status" value={state.lastRun ? (state.lastRun.outcome.kind === "invalid" ? "Needs changes" : "Not sent") : "Not run"} />
+            <DetailRow label="Status" value={STATUS_LABELS[view.status]} />
             <DetailRow label="Provider" value="Anthropic" />
             <DetailRow label="Model" value={view.model ? `${view.model.displayName} (${view.model.id})` : state.model} />
             <DetailRow label="Effort" value={view.effectiveEffort ?? "—"} {...(state.effort === null && view.effectiveEffort ? { note: "Model default" } : {})} />

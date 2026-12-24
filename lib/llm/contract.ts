@@ -77,6 +77,8 @@ export interface LlmResponse {
 // #region llm-contract-errors
 export type LlmErrorCode =
   | "invalid-request"
+  | "payload-too-large"
+  | "unsupported-media-type"
   | "unauthenticated"
   | "forbidden"
   | "disabled"
@@ -84,6 +86,7 @@ export type LlmErrorCode =
   | "busy"
   | "provider-rejected"
   | "provider-unavailable"
+  | "invalid-provider-response"
   | "timeout"
   | "cancelled"
   | "internal";
@@ -101,6 +104,8 @@ export interface LlmError {
   readonly retryable: boolean;
   readonly retryAfterMs?: number;
   readonly fields?: readonly LlmFieldError[];
+  /** Safe identifier of the request, for support; never a secret. */
+  readonly requestId?: string;
 }
 
 /** Events of the streaming protocol (implemented in a later milestone). */

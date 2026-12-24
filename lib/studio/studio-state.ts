@@ -8,9 +8,10 @@
 import { STUDIO_EXAMPLE } from "../../content/prompt-engineering/studio-presets";
 import type { EffortLevel, LlmFieldError, LlmRole } from "../llm/contract";
 import { findModel, settingControls, type ModelCapabilities, type SettingControl } from "../llm/models";
-import { checkLimits, checkPolicy, codePointLength, effectiveEffort, type RequestPolicy } from "../llm/policy";
+import { checkLimits, codePointLength, effectiveEffort, type RequestPolicy } from "../llm/policy";
 import { parseLlmRequest } from "../llm/validate";
 import { moveItem, removeItem, updateItem } from "../prompting/list-ops";
+import type { ExecutionStatus, RemoteOutcome } from "./transport";
 
 // #region studio-state
 export interface StudioMessage {
@@ -19,10 +20,16 @@ export interface StudioMessage {
   readonly content: string;
 }
 
-/** Why the last run did not reach a model. There is no "completed" outcome in this milestone. */
+/**
+ * The outcome of the last run. Local outcomes are decided in the browser before anything is sent
+ * (invalid, blocked when execution is unavailable, access-required when not signed in); remote ones
+ * come from the server (see transport.ts). "submitting" is the in-flight state.
+ */
 export type RunOutcome =
   | { readonly kind: "invalid"; readonly errors: readonly LlmFieldError[] }
-  | { readonly kind: "blocked"; readonly reason: string };
+  | { readonly kind: "blocked"; readonly reason: string }
+  | { readonly kind: "submitting" }
+  | RemoteOutcome;
 
 export interface StudioRun {
   readonly outcome: RunOutcome;
@@ -41,6 +48,8 @@ export interface StudioState {
   /** Kept as typed text and parsed when the request is built, so bad input is reported, not lost. */
   readonly maxOutputTokens: string;
   readonly lastRun: StudioRun | null;
+  /** What the server said about execution; unavailable until it says otherwise. */
+  readonly execution: ExecutionStatus;
   readonly announcement: string;
 }
 
@@ -57,6 +66,8 @@ export type StudioAction =
   | { type: "effort"; effort: EffortLevel | null }
   | { type: "maxOutputTokens"; value: string }
   | { type: "run"; policy: RequestPolicy }
+  | { type: "execution"; status: ExecutionStatus }
+  | { type: "remote"; outcome: RemoteOutcome }
   | { type: "reset"; defaultModel: string };
 
 export const ROLE_NAMES: Readonly<Record<LlmRole, string>> = { user: "User", assistant: "Assistant" };
@@ -72,6 +83,7 @@ export function initialStudioState(defaultModel: string): StudioState {
     effort: null,
     maxOutputTokens: STUDIO_EXAMPLE.maxOutputTokens,
     lastRun: null,
+    execution: { executionAvailable: false, signedIn: false },
     announcement: "",
   };
 }
@@ -93,16 +105,46 @@ export function buildStudioRequest(state: StudioState): Record<string, unknown> 
   };
 }
 
-/** Validation, then limits, then the kill switch: the order the server will apply. */
-export function evaluateRun(state: StudioState, policy: RequestPolicy): RunOutcome {
-  const parsed = parseLlmRequest(buildStudioRequest(state));
-  if (!parsed.ok) return { kind: "invalid", errors: parsed.errors };
+export type RunPlan = { readonly kind: "local"; readonly outcome: RunOutcome } | { readonly kind: "send"; readonly body: Record<string, unknown> };
+
+/**
+ * What Run should do. Validation and limits are checked in the browser first (instant feedback; the
+ * server checks again and is the authority). Nothing is sent unless the server has said execution is
+ * available and this browser is signed in.
+ */
+export function planRun(state: StudioState, policy: RequestPolicy): RunPlan {
+  const body = buildStudioRequest(state);
+  const parsed = parseLlmRequest(body);
+  if (!parsed.ok) return { kind: "local", outcome: { kind: "invalid", errors: parsed.errors } };
   const limits = checkLimits(parsed.value, policy);
-  if (limits.length > 0) return { kind: "invalid", errors: limits };
-  const decision = checkPolicy(parsed.value, policy);
-  if (!decision.allowed) return { kind: "blocked", reason: decision.disabled ? "Model execution is not available yet." : "The request is outside the server policy." };
-  // A valid, allowed request: this milestone still has no transport, so nothing is sent.
-  return { kind: "blocked", reason: "Sending requests arrives in a later milestone." };
+  if (limits.length > 0) return { kind: "local", outcome: { kind: "invalid", errors: limits } };
+  if (!state.execution.executionAvailable) return { kind: "local", outcome: { kind: "blocked", reason: "Model execution is not available yet." } };
+  if (!state.execution.signedIn) return { kind: "local", outcome: { kind: "access-required", message: "Sign in with an access code to run prompts." } };
+  return { kind: "send", body };
+}
+
+/** The live-region sentence for an outcome. */
+export function announceOutcome(outcome: RunOutcome): string {
+  switch (outcome.kind) {
+    case "invalid":
+      return `The request has ${outcome.errors.length} ${outcome.errors.length === 1 ? "problem" : "problems"}.`;
+    case "blocked":
+      return `Not sent. ${outcome.reason}`;
+    case "submitting":
+      return "Sending the request.";
+    case "access-required":
+      return "Access required. Sign in with an access code.";
+    case "completed":
+      return "The response arrived.";
+    case "rejected":
+      return `The server rejected the request. ${outcome.message}`;
+    case "rate-limited":
+      return `Rate limited. ${outcome.retryAfterSeconds === null ? "Try again shortly." : `Try again in ${outcome.retryAfterSeconds} seconds.`}`;
+    case "cancelled":
+      return "The request was cancelled.";
+    case "unavailable":
+      return `Not completed. ${outcome.message}`;
+  }
 }
 // #endregion
 
@@ -150,18 +192,40 @@ export function studioReducer(state: StudioState, action: StudioAction): StudioS
     case "maxOutputTokens":
       return { ...state, maxOutputTokens: action.value, announcement: "" };
     case "run": {
-      const outcome = evaluateRun(state, action.policy);
-      const requestJson = JSON.stringify(buildStudioRequest(state));
-      return { ...state, lastRun: { outcome, requestJson }, announcement: outcome.kind === "invalid" ? `The request has ${outcome.errors.length} ${outcome.errors.length === 1 ? "problem" : "problems"}.` : `Not sent. ${outcome.reason}` };
+      // A second Run while one is in flight is ignored; the button is disabled too.
+      if (state.lastRun?.outcome.kind === "submitting") return state;
+      const plan = planRun(state, action.policy);
+      const outcome: RunOutcome = plan.kind === "local" ? plan.outcome : { kind: "submitting" };
+      return { ...state, lastRun: { outcome, requestJson: JSON.stringify(buildStudioRequest(state)) }, announcement: announceOutcome(outcome) };
     }
+    case "remote":
+      // Only an in-flight run can receive a server outcome.
+      if (state.lastRun?.outcome.kind !== "submitting") return state;
+      return { ...state, lastRun: { ...state.lastRun, outcome: action.outcome }, execution: action.outcome.kind === "access-required" ? { ...state.execution, signedIn: false } : state.execution, announcement: announceOutcome(action.outcome) };
+    case "execution":
+      return { ...state, execution: action.status, announcement: action.status.signedIn && !state.execution.signedIn ? "Signed in." : state.announcement };
     case "reset":
-      return { ...initialStudioState(action.defaultModel), announcement: "Example request restored." };
+      return { ...initialStudioState(action.defaultModel), execution: state.execution, announcement: "Example request restored." };
   }
 }
 // #endregion
 
 // #region studio-view
-export type ResponseStatus = "not-run" | "invalid" | "blocked";
+export type ResponseStatus = "not-run" | RunOutcome["kind"];
+
+/** One label per status, shared by the Response panel and the request inspector. */
+export const STATUS_LABELS: Readonly<Record<ResponseStatus, string>> = {
+  "not-run": "Not run",
+  invalid: "Needs changes",
+  blocked: "Not sent",
+  submitting: "Submitting",
+  "access-required": "Access required",
+  completed: "Completed",
+  rejected: "Request rejected",
+  "rate-limited": "Rate limited",
+  cancelled: "Cancelled",
+  unavailable: "Server unavailable",
+};
 
 export interface StudioView {
   readonly requestJson: string;

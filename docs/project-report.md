@@ -483,7 +483,11 @@ scripts/check-figure-layout.mjs  overlap, containment, wrapping and SVG-text aud
   - The LLM Inference Learn page, 7 explorers and 13 Implement pages have 0 layout problems at the three widths.
 
 - **Phase 02, Milestone 02: Prompting Techniques (merged as PR #14 and deployed; closed with four more Implement lessons):** see `docs/phase-02-milestone-02-report.md`.
-- **Phase 02, Model Integration Foundation:** M1 (contract, capability registry, validation, policy and limiters in `lib/llm/`) merged as PR #15. M1 review fixes and M2, the Prompt Studio frontend at `/playground/prompt-studio` with no model calls, are on `feature/prompt-studio`, awaiting independent review. See `docs/model-integration-architecture.md` (§11 for M2).
+- **Phase 02, Model Integration Foundation:**
+  - M1 (contract, capability registry, validation, policy and limiters in `lib/llm/`) merged as PR #15.
+  - M2, the Prompt Studio frontend at `/playground/prompt-studio`, merged as PR #16 and live.
+  - M3, the secure execution backend (`lib/server/`, `app/api/llm/*`), is on `feature/secure-model-execution`, awaiting independent review, with no provider wired in.
+  - See `docs/model-integration-architecture.md` (§11, §12) and `docs/phase-02-m3-secure-backend-report.md`.
   - 1,972 tests in 104 files; typecheck, lint, `git diff --check`, snippets and build exit 0 (44 static pages; the three new routes static).
   - 35 routes × 3 widths without overflow or console errors; all internal links 200; unknown and upcoming URLs 404; layout checker clean on the new pages and every explorer tab.
   - JavaScript: every existing route identical to `main` (route JS with prefetch blocked, totals and gzip); new routes 475.0 / 531.0 / 515.7 KB route JS (Learn / Experiment / Implement).
