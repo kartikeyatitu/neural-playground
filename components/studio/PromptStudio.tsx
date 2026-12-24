@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useReducer, useRef, useState } from "react";
+import { useEffect, useId, useReducer, useRef, useState } from "react";
 import { LiveRegion } from "@/components/experiments/prompting-techniques/ui";
 import { DEFAULT_POLICY } from "@/lib/llm/policy";
 import { deriveStudioView, initialStudioState, studioReducer } from "@/lib/studio/studio-state";
@@ -35,7 +35,18 @@ export function PromptStudio() {
   const drawerOpener = useRef<HTMLButtonElement>(null);
   const idPrefix = useId();
 
+  const focusAfterRun = useRef(false);
+  // After a run, if the focused control was hidden by the switch to Output (mobile), move focus to the
+  // Response heading so keyboard and screen-reader users land on the outcome instead of the page body.
+  useEffect(() => {
+    if (!focusAfterRun.current) return;
+    focusAfterRun.current = false;
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement) || active === document.body || active.getClientRects().length === 0) document.getElementById(`${idPrefix}-response-heading`)?.focus();
+  });
+
   const run = () => {
+    focusAfterRun.current = true;
     dispatch({ type: "run", policy: POLICY });
     // On mobile, show the outcome where the response lives.
     setMobileTab("output");

@@ -18,7 +18,8 @@ export function StudioPanel({ title, description, children, className = "", head
   return (
     <section aria-labelledby={headingId} className={`flex min-w-0 flex-col gap-4 rounded-2xl border border-line bg-content p-4 sm:p-5 ${className}`}>
       <div className="flex flex-col gap-1">
-        <h2 id={headingId} className="text-lg font-semibold text-fg">
+        {/* tabIndex -1: a focus target when a layout change hides the focused control (mobile Run). */}
+        <h2 id={headingId} tabIndex={-1} className="text-lg font-semibold text-fg focus-visible:outline-2 focus-visible:outline-accent">
           {title}
         </h2>
         {description && <p className="text-xs text-muted">{description}</p>}

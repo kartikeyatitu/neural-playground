@@ -10,6 +10,7 @@ Design: the approved Figma file (frames 01–06). Architecture: `docs/model-inte
 
 1. **M1 review corrections:** the two findings from the Vercel Agent review of PR #15.
 2. **M2 Prompt Studio frontend.**
+3. **PR #16 review fixes:** the two findings from the Vercel Agent review of this pull request (below).
 
 ## M1 review corrections
 
@@ -25,6 +26,13 @@ the fixes) and **failed**:
 - "expected ChainError: "a" failed … to match { code: 'handler-failed' }" for the handler check.
 
 On this branch they **pass**.
+
+## PR #16 review fixes
+
+| Finding | Fix | Regression evidence |
+| --- | --- | --- |
+| `runChain` called the extracted `decide` handler without its receiver, so a handler written as a method using `this` failed with `handler-failed`; the same applied to check handlers | Handlers are called on their objects: `decide.call(h, …)` and `check.call(checks, …)` | New test "calls decide and check handlers with their object as `this`". It fails with `handler-failed` when the fix is reverted and passes with it |
+| On mobile, Run switched to the Output tab and hid the focused button, so focus fell to the document body | After a run, if the focused control is hidden, focus moves to the Response heading (`tabIndex=-1`, visible ring) | Browser check: at 390 px, Enter on Run leaves focus on the "Response" heading; at 1440 px it stays on Run |
 
 ## What M2 adds
 
@@ -46,7 +54,7 @@ On this branch they **pass**.
 
 | Check | Result |
 | --- | --- |
-| `npm run test` | 2,150 tests in 117 files pass (2,131 after the M1 fixes; +19 for M2) |
+| `npm run test` | 2,151 tests in 117 files pass (2,131 after the M1 fixes, +19 for M2, +1 for the PR #16 review fix) |
 | `npm run typecheck`, `npm run lint`, `git diff --check` | pass |
 | `npm run snippets` | no generated file changes |
 | `npm run build` | pass; `/playground/prompt-studio` and every existing page static (○) |

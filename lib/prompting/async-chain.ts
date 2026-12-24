@@ -134,8 +134,9 @@ async function runStep(step: ChainStep, input: string, h: ChainHandlers, signal:
       let label: string;
       if (step.decidedBy.kind === "call") label = await callModel(step.decidedBy, input, h, signal, run);
       else if (h.decide) {
+        // Called on the handlers object, so a handler written as a method can still use `this`.
         const decide = h.decide;
-        label = callHandler(step.id, "decide", () => decide(step.id, input));
+        label = callHandler(step.id, "decide", () => decide.call(h, step.id, input));
       }
       else throw new ChainError("missing-handler", step.id, "This route is decided by code, but no decide handler was given.");
       const chosen = selectRoute(step, label)?.step ?? step.fallback;
@@ -144,13 +145,14 @@ async function runStep(step: ChainStep, input: string, h: ChainHandlers, signal:
       return runStep(chosen, input, h, signal, run);
     }
     case "refine": {
-      const check = h.checks && Object.hasOwn(h.checks, step.check) ? h.checks[step.check] : undefined;
+      const checks = h.checks;
+      const check = checks && Object.hasOwn(checks, step.check) ? checks[step.check] : undefined;
       if (!check) throw new ChainError("missing-handler", step.id, `No check named "${step.check}" was given.`);
       let current = input;
       // maxAttempts counts total attempts, the first included; validateChain has already bounded it.
       for (let attempt = 1; attempt <= step.maxAttempts; attempt += 1) {
         const output = await runStep(step.body, current, h, signal, run);
-        const result = callHandler(step.id, "check", () => check(output));
+        const result = callHandler(step.id, "check", () => check.call(checks, output));
         run.trace.push({ stepId: step.id, event: result.valid ? "accepted" : "rejected", detail: `attempt ${attempt} of ${step.maxAttempts}` });
         if (result.valid) return output;
         current = `${input}\n\n${buildCorrectionRequest(result.errors)}`;

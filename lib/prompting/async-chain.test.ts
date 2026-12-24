@@ -134,6 +134,33 @@ describe("async chain edge cases", () => {
     }
   });
 
+  it("calls decide and check handlers with their object as `this` (review fix)", async () => {
+    class Router {
+      label = "a";
+      decide(this: Router) {
+        return this.label;
+      }
+    }
+    const router = new Router();
+    const route: ChainStep = { kind: "route", id: "r", decidedBy: { kind: "code", description: "" }, branches: [{ when: "a", step: call("a") }], fallback: null };
+    const { mock } = handlers({ a: [{ text: "A" }] });
+    const viaMethod = { model: mock.model, prompt: (s: CallStep, i: string) => `${s.id}: ${i}`, decide: router.decide.bind(router) };
+    expect(await runChain(route, "x", viaMethod)).toMatchObject({ output: "A" });
+    // An object whose method relies on `this` (not pre-bound): the executor must call it on the object.
+    const unbound = { model: createMockModel({ a: [{ text: "A" }] }).model, prompt: () => "p", label: "a", decide(this: { label: string }) { return this.label; } };
+    expect(await runChain(route, "x", unbound)).toMatchObject({ output: "A" });
+    const refine: ChainStep = { kind: "refine", id: "f", body: call("g"), check: "c", maxAttempts: 1 };
+    // A check that delegates to a sibling check through `this`.
+    const checks = {
+      strict: (out: string) => (out === "ok" ? { valid: true, errors: [] } : { valid: false, errors: ["not ok"] }),
+      c(this: { strict: (out: string) => { valid: boolean; errors: string[] } }, out: string) {
+        return this.strict(out.trim());
+      },
+    };
+    const withChecks = handlers({ g: [{ text: " ok " }] }, { checks });
+    expect(await runChain(refine, "x", withChecks.h)).toMatchObject({ output: " ok " });
+  });
+
   it("combines outputs under their ids", () => {
     expect(combineOutputs(["x", "y"], ["1", "2"])).toBe("[x]\n1\n\n[y]\n2");
   });
