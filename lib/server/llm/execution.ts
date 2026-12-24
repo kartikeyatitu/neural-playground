@@ -48,12 +48,24 @@ export interface ExecutionLog {
   readonly codeId?: string;
   readonly model?: string;
   readonly durationMs: number;
+  /** The provider adapter that handled the call, e.g. "anthropic". */
+  readonly provider?: string;
+  /** The provider's id for the call, to find it in the provider console. Never a secret. */
+  readonly providerRequestId?: string;
+  /** Token counts exactly as the provider reported them (absent when not reported). */
+  readonly inputTokens?: number;
+  readonly outputTokens?: number;
+  readonly cacheReadInputTokens?: number;
+  readonly cacheWriteInputTokens?: number;
 }
 
 export interface ExecutionDeps {
   readonly config: () => ConfigResult;
-  /** null in production during M3: no real provider exists, so execution is unavailable. */
-  readonly provider: LlmProvider | null;
+  /**
+   * The provider for this configuration, or null when none is selected (execution unavailable).
+   * Resolved per request, so the SDK client is only created once a request needs it.
+   */
+  readonly provider: (config: ServerConfig) => LlmProvider | null;
   readonly store: LimiterStore;
   /** Wall-clock milliseconds (sessions, limiters, leases). */
   readonly now: () => number;
@@ -72,8 +84,10 @@ export function createGenerateHandler(deps: ExecutionDeps): (request: Request) =
     const started = deps.monotonic();
     let codeId: string | undefined;
     let model: string | undefined;
+    let providerId: string | undefined;
+    let usage: Partial<Pick<ExecutionLog, "providerRequestId" | "inputTokens" | "outputTokens" | "cacheReadInputTokens" | "cacheWriteInputTokens">> = {};
     const reply = (response: Response, outcome: string) => {
-      deps.log({ requestId, route: "generate", status: response.status, outcome, ...(codeId ? { codeId } : {}), ...(model ? { model } : {}), durationMs: Math.round(deps.monotonic() - started) });
+      deps.log({ requestId, route: "generate", status: response.status, outcome, ...(codeId ? { codeId } : {}), ...(model ? { model } : {}), durationMs: Math.round(deps.monotonic() - started), ...(providerId ? { provider: providerId } : {}), ...usage });
       return response;
     };
     const fail = (error: LlmError, outcome: string, options: { status?: number; headers?: Readonly<Record<string, string>> } = {}) => reply(errorResponse(error, requestId, options), outcome);
@@ -85,9 +99,10 @@ export function createGenerateHandler(deps: ExecutionDeps): (request: Request) =
       if (request.method !== "POST") return fail(llmError("invalid-request", "Use POST."), "method", { status: 405, headers: { Allow: "POST" } });
 
       const loaded = deps.config();
-      if (!loaded.enabled || deps.provider === null) return fail(llmError("disabled", "Model execution is not available."), loaded.enabled ? "no-provider" : loaded.reason);
+      const provider = loaded.enabled ? deps.provider(loaded.config) : null;
+      if (!loaded.enabled || provider === null) return fail(llmError("disabled", "Model execution is not available."), loaded.enabled ? "no-provider" : loaded.reason);
       const { config } = loaded;
-      const provider = deps.provider;
+      providerId = provider.id;
 
       if (!isSameOrigin(request, config.allowedOrigins)) return fail(llmError("forbidden", "Cross-site requests are not allowed."), "origin");
       if (!isJsonContentType(request)) return fail(llmError("unsupported-media-type", "Send the request as application/json."), "content-type");
@@ -144,7 +159,18 @@ export function createGenerateHandler(deps: ExecutionDeps): (request: Request) =
       void execution.settled.finally(() => deps.store.release(requestId));
 
       const result = await execution.result;
-      if (!result.ok) return fail(result.error, result.diagnostic);
+      if (!result.ok) {
+        if (result.providerRequestId !== undefined) usage = { providerRequestId: result.providerRequestId };
+        return fail(result.error, result.diagnostic);
+      }
+      const { usage: tokens, providerRequestId } = result.response;
+      usage = {
+        ...(providerRequestId === null ? {} : { providerRequestId }),
+        ...(tokens.inputTokens === null ? {} : { inputTokens: tokens.inputTokens }),
+        ...(tokens.outputTokens === null ? {} : { outputTokens: tokens.outputTokens }),
+        ...(tokens.cacheReadInputTokens === null ? {} : { cacheReadInputTokens: tokens.cacheReadInputTokens }),
+        ...(tokens.cacheWriteInputTokens === null ? {} : { cacheWriteInputTokens: tokens.cacheWriteInputTokens }),
+      };
       return reply(jsonResponse({ response: result.response }, 200, requestId), "ok");
     } catch {
       return fail(llmError("internal", "Something went wrong. Try again later."), "internal");

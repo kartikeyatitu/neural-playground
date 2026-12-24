@@ -12,7 +12,7 @@ const CODE = "alice-access-code-123456";
 const ENV: Env = { LLM_ENABLED: "true", LLM_SESSION_KEYS: `k1:${randomBytes(32).toString("base64url")}`, LLM_ACCESS_CODES: `alice:${createHash("sha256").update(CODE).digest("hex")}` };
 
 function handlers(env: Env = {}, withProvider = true) {
-  const deps: ExecutionDeps = { config: () => parseServerConfig({ ...ENV, ...env }), provider: withProvider ? createTestProvider({ kind: "success" }) : null, store: createLimiterStore(), now: () => Date.now(), monotonic: () => Date.now(), requestId: () => "req", log: () => undefined };
+  const deps: ExecutionDeps = { config: () => parseServerConfig({ ...ENV, ...env }), provider: () => (withProvider ? createTestProvider({ kind: "success" }) : null), store: createLimiterStore(), now: () => Date.now(), monotonic: () => Date.now(), requestId: () => "req", log: () => undefined };
   return createSessionHandlers(deps);
 }
 const signIn = (code: unknown, headers: Record<string, string> = {}) =>

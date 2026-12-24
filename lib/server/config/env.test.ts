@@ -22,6 +22,7 @@ describe("server configuration", () => {
     expect(r.config.accessCodes.map((c) => c.id)).toEqual(["alice"]);
     expect(r.config).toMatchObject({ sessionTtlSeconds: 7_200, maxBodyBytes: 131_072, instanceRequestsPerMinute: 60, accessAttemptsPerMinute: 5, sessionsValidAfter: 0, uploadTimeoutMs: 10_000 });
     expect(r.config.policy).toEqual({ ...DEFAULT_POLICY, enabled: true, streamingEnabled: false });
+    expect(r.config.provider).toBeNull();
   });
 
   it("fails closed when security settings are missing or malformed, naming variables but never values", () => {
@@ -66,6 +67,24 @@ describe("server configuration", () => {
     if (!r.enabled) return;
     expect(r.config.sessionKeys.map((k) => k.id)).toEqual(["k2", "k1"]);
     expect(r.config.accessCodes.map((c) => [c.id, c.expiresAt])).toEqual([["bob", 4102444800]]);
+  });
+
+  it("selects a provider only explicitly, checks its key's shape and never reveals it", () => {
+    const KEY = "sk-ant-test-0000000000000000000000000000";
+    const none = parseServerConfig({ ...base, ANTHROPIC_API_KEY: KEY });
+    expect(none.enabled && none.config.provider).toBeNull();
+    const anthropic = parseServerConfig({ ...base, LLM_PROVIDER: "anthropic", ANTHROPIC_API_KEY: KEY });
+    expect(anthropic.enabled && anthropic.config.provider).toEqual({ id: "anthropic", apiKey: KEY });
+    for (const env of [{ LLM_PROVIDER: "anthropic" }, { LLM_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "short" }, { LLM_PROVIDER: "anthropic", ANTHROPIC_API_KEY: `${KEY} ` }, { LLM_PROVIDER: "openai", ANTHROPIC_API_KEY: KEY }]) {
+      const r = parseServerConfig({ ...base, ...env });
+      expect(r).toMatchObject({ enabled: false, reason: "misconfigured" });
+      if (!r.enabled) expect(r.problems.join(" ")).not.toContain("sk-ant");
+    }
+  });
+
+  it("never executes on a preview deployment, whatever else is set", () => {
+    expect(parseServerConfig({ ...base, LLM_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "sk-ant-test-0000000000000000000000000000", VERCEL_ENV: "preview" })).toEqual({ enabled: false, reason: "disabled", problems: [] });
+    expect(parseServerConfig({ ...base, VERCEL_ENV: "production" }).enabled).toBe(true);
   });
 
   it("never enables streaming in M3", () => {

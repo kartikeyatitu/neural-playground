@@ -34,7 +34,8 @@ describe("server-only boundaries", () => {
   it("never wires the test provider into a route or the production dependencies", () => {
     const wired = [...app, ...server.filter((s) => !s.file.endsWith("test-provider.ts"))].filter((s) => /test-provider/.test(s.text)).map((s) => s.file);
     expect(wired).toEqual([]);
-    expect(readFileSync("lib/server/runtime.ts", "utf8")).toMatch(/provider: null,/);
+    // Production resolves the provider from configuration only (see runtime.test.ts).
+    expect(readFileSync("lib/server/runtime.ts", "utf8")).toMatch(/provider: resolveProvider,/);
   });
 
   it("exposes no NEXT_PUBLIC_ variable, and imports a provider SDK only in lib/server/llm/providers", () => {

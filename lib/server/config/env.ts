@@ -8,6 +8,8 @@ import "server-only";
  *   result is "misconfigured" and execution stays off. Problems name variables, never their values.
  * - Read at request time (readServerConfig), never at import time, so static page builds do not
  *   depend on credentials being present.
+ * - A provider runs only when LLM_PROVIDER names it explicitly and its credential is well formed;
+ *   an API key on its own never enables anything. Preview deployments never execute.
  */
 import { DEFAULT_POLICY, validatePolicy, type RequestPolicy } from "../../llm/policy";
 
@@ -26,8 +28,17 @@ export interface AccessCode {
   readonly expiresAt: number | null;
 }
 
+/** The model provider this deployment may call, with its server-only credential. */
+export interface ProviderSettings {
+  readonly id: "anthropic";
+  /** Never logged, returned or shown; only the provider adapter's SDK client receives it. */
+  readonly apiKey: string;
+}
+
 export interface ServerConfig {
   readonly policy: RequestPolicy;
+  /** null: no provider selected, so execution is unavailable even when enabled. */
+  readonly provider: ProviderSettings | null;
   /** The first key signs new sessions; every listed key can verify. Removing a key revokes its sessions. */
   readonly sessionKeys: readonly SessionKey[];
   readonly accessCodes: readonly AccessCode[];
@@ -148,10 +159,32 @@ function parsePolicy(env: Env, problems: string[]): RequestPolicy {
   return withIdle;
 }
 
+/**
+ * The selected provider. Empty LLM_PROVIDER: none (execution stays unavailable). "anthropic": needs
+ * ANTHROPIC_API_KEY, checked for shape only (the provider decides whether it is valid).
+ */
+function parseProvider(env: Env, problems: string[]): ProviderSettings | null {
+  const selected = (env.LLM_PROVIDER ?? "").trim();
+  if (selected === "") return null;
+  if (selected !== "anthropic") {
+    problems.push('LLM_PROVIDER must be "anthropic" or empty.');
+    return null;
+  }
+  const key = env.ANTHROPIC_API_KEY ?? "";
+  if (!/^[\x21-\x7e]{20,512}$/.test(key)) {
+    problems.push("ANTHROPIC_API_KEY is missing or malformed.");
+    return null;
+  }
+  return { id: "anthropic", apiKey: key };
+}
+
 /** Pure: the same environment always gives the same result. Secrets never appear in problems. */
 export function parseServerConfig(env: Env): ConfigResult {
+  // Vercel marks preview deployments; they never execute, whatever else is configured.
+  if (env.VERCEL_ENV === "preview") return { enabled: false, reason: "disabled", problems: [] };
   if (env.LLM_ENABLED !== "true") return { enabled: false, reason: "disabled", problems: [] };
   const problems: string[] = [];
+  const provider = parseProvider(env, problems);
   const policy = parsePolicy(env, problems);
   const sessionKeys = parseSessionKeys(env.LLM_SESSION_KEYS, problems);
   const accessCodes = parseAccessCodes(env.LLM_ACCESS_CODES, problems);
@@ -173,6 +206,7 @@ export function parseServerConfig(env: Env): ConfigResult {
   }
   const config: ServerConfig = {
     policy,
+    provider,
     sessionKeys,
     accessCodes: accessCodes.filter((c) => !revokedCodeIds.includes(c.id)),
     revokedCodeIds,
