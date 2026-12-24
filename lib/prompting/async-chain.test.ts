@@ -114,6 +114,26 @@ describe("async chain edge cases", () => {
     expect(await codeOf(runChain({ kind: "sequence", id: "s", steps: [call("a"), { ...call("a"), id: "a2" }] }, "x", h))).toBe("model-failed");
   });
 
+  it("wraps errors thrown by prompt, decide and check handlers in ChainError (review fix)", async () => {
+    const boom = new Error("handler bug");
+    const throwing = () => {
+      throw boom;
+    };
+    const route: ChainStep = { kind: "route", id: "r", decidedBy: { kind: "code", description: "" }, branches: [{ when: "a", step: call("a") }], fallback: null };
+    const refine: ChainStep = { kind: "refine", id: "f", body: call("g"), check: "c", maxAttempts: 2 };
+    const cases: [ChainStep, ReturnType<typeof handlers>, string][] = [
+      [call("a"), handlers({ a: [{ text: "A" }] }, { prompt: throwing }), "a"],
+      [route, handlers({}, { decide: throwing }), "r"],
+      [refine, handlers({ g: [{ text: "out" }] }, { checks: { c: throwing } }), "f"],
+    ];
+    for (const [plan, { mock, h }, stepId] of cases) {
+      const error = await runChain(plan, "x", h).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ChainError);
+      expect(error).toMatchObject({ code: "handler-failed", stepId, cause: boom });
+      if (stepId === "a") expect(mock.requests).toHaveLength(0); // a failing prompt never starts a request
+    }
+  });
+
   it("combines outputs under their ids", () => {
     expect(combineOutputs(["x", "y"], ["1", "2"])).toBe("[x]\n1\n\n[y]\n2");
   });

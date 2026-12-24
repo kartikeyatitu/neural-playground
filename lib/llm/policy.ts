@@ -115,6 +115,15 @@ export function limiterConfigs(policy: RequestPolicy): { readonly rate: RateLimi
 }
 
 // #region check-policy
+/**
+ * The effort level a request would run at: the requested level, or the model's default when the
+ * request omits it (undefined for models without effort). Policy checks and the adapter both use
+ * this, so an omitted setting can never select a level the policy withholds.
+ */
+export function effectiveEffort(request: LlmRequest, model: ModelCapabilities): EffortLevel | undefined {
+  return request.settings.effort ?? model.effort?.defaultLevel;
+}
+
 /** Code points without allocating an array: the UTF-16 length minus one per surrogate pair. */
 export function codePointLength(text: string): number {
   let pairs = 0;
@@ -150,8 +159,12 @@ export function checkPolicy(request: LlmRequest, policy: RequestPolicy, registry
   if (total > policy.maxInputCharacters) errors.push({ path: "messages", message: `The system prompt and messages can have at most ${policy.maxInputCharacters} characters in total.` });
   const cap = Math.min(policy.maxOutputTokens, model?.maxOutputTokens ?? policy.maxOutputTokens);
   if (request.settings.maxOutputTokens > cap) errors.push({ path: "settings.maxOutputTokens", message: `maxOutputTokens can be at most ${cap}.` });
-  if (request.settings.effort !== undefined && !policy.allowedEffort.includes(request.settings.effort))
-    errors.push({ path: "settings.effort", message: `Effort "${request.settings.effort}" is not allowed here; use ${policy.allowedEffort.join(", ")}.` });
+  // The level that would actually run: the requested one, or the model's default when omitted.
+  const effort = model ? effectiveEffort(request, model) : request.settings.effort;
+  if (effort !== undefined && !policy.allowedEffort.includes(effort)) {
+    const source = request.settings.effort === undefined ? `${model?.displayName ?? "This model"}'s default effort "${effort}"` : `Effort "${effort}"`;
+    errors.push({ path: "settings.effort", message: `${source} is not allowed here; choose ${policy.allowedEffort.join(", ")}.` });
+  }
   if (request.stream && !policy.streamingEnabled) errors.push({ path: "stream", message: "Streaming is not enabled yet." });
   return errors.length === 0 ? { allowed: true } : { allowed: false, disabled: false, errors };
 }

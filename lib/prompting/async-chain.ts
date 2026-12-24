@@ -25,7 +25,7 @@ export interface ChainHandlers {
   readonly checks?: Readonly<Record<string, (output: string) => ValidationResult>>;
 }
 
-export type ChainErrorCode = "invalid-plan" | "missing-handler" | "aborted" | "model-failed" | "no-route" | "exhausted";
+export type ChainErrorCode = "invalid-plan" | "missing-handler" | "handler-failed" | "aborted" | "model-failed" | "no-route" | "exhausted";
 
 /** Every failure is a ChainError with a code and the step it happened in; the original error is `cause`. */
 export class ChainError extends Error {
@@ -61,6 +61,19 @@ interface RunState {
   readonly trace: TraceEntry[];
 }
 
+/**
+ * Runs a caller-supplied handler (prompt, decide or check). Whatever it throws becomes a ChainError
+ * with code "handler-failed", the step id and the original error as `cause`, so callers only ever see
+ * ChainErrors.
+ */
+function callHandler<T>(stepId: string, name: string, handler: () => T): T {
+  try {
+    return handler();
+  } catch (error) {
+    throw new ChainError("handler-failed", stepId, `The ${name} handler threw an error.`, error);
+  }
+}
+
 function throwIfAborted(signal: AbortSignal, stepId: string): void {
   if (signal.aborted) throw new ChainError("aborted", stepId, "The run was cancelled.", signal.reason);
 }
@@ -72,10 +85,12 @@ export function combineOutputs(ids: readonly string[], outputs: readonly string[
 
 async function callModel(step: CallStep, input: string, h: ChainHandlers, signal: AbortSignal, run: RunState): Promise<string> {
   throwIfAborted(signal, step.id);
+  // Built before the request starts, so a failing prompt handler is not reported as a model failure.
+  const prompt = callHandler(step.id, "prompt", () => h.prompt(step, input));
   run.calls += 1;
   run.trace.push({ stepId: step.id, event: "call", detail: step.label });
   try {
-    return await h.model({ stepId: step.id, prompt: h.prompt(step, input) }, signal);
+    return await h.model({ stepId: step.id, prompt }, signal);
   } catch (error) {
     if (signal.aborted) throw new ChainError("aborted", step.id, "The run was cancelled.", error);
     throw new ChainError("model-failed", step.id, `"${step.label}" failed.`, error);
@@ -118,7 +133,10 @@ async function runStep(step: ChainStep, input: string, h: ChainHandlers, signal:
     case "route": {
       let label: string;
       if (step.decidedBy.kind === "call") label = await callModel(step.decidedBy, input, h, signal, run);
-      else if (h.decide) label = h.decide(step.id, input);
+      else if (h.decide) {
+        const decide = h.decide;
+        label = callHandler(step.id, "decide", () => decide(step.id, input));
+      }
       else throw new ChainError("missing-handler", step.id, "This route is decided by code, but no decide handler was given.");
       const chosen = selectRoute(step, label)?.step ?? step.fallback;
       if (!chosen) throw new ChainError("no-route", step.id, `No branch matches "${label.trim()}" and there is no fallback.`);
@@ -132,7 +150,7 @@ async function runStep(step: ChainStep, input: string, h: ChainHandlers, signal:
       // maxAttempts counts total attempts, the first included; validateChain has already bounded it.
       for (let attempt = 1; attempt <= step.maxAttempts; attempt += 1) {
         const output = await runStep(step.body, current, h, signal, run);
-        const result = check(output);
+        const result = callHandler(step.id, "check", () => check(output));
         run.trace.push({ stepId: step.id, event: result.valid ? "accepted" : "rejected", detail: `attempt ${attempt} of ${step.maxAttempts}` });
         if (result.valid) return output;
         current = `${input}\n\n${buildCorrectionRequest(result.errors)}`;
