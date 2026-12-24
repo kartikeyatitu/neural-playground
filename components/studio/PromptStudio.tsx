@@ -3,15 +3,17 @@
 import { useEffect, useId, useReducer, useRef, useState } from "react";
 import { LiveRegion } from "@/components/experiments/prompting-techniques/ui";
 import { DEFAULT_POLICY } from "@/lib/llm/policy";
-import { deriveStudioView, initialStudioState, studioReducer } from "@/lib/studio/studio-state";
+import { deriveStudioView, initialStudioState, planRun, studioReducer } from "@/lib/studio/studio-state";
+import { fetchExecutionStatus, sendGenerate, signIn, type Fetch } from "@/lib/studio/transport";
 import { MessageEditor } from "./MessageEditor";
 import { ModelSettings } from "./ModelSettings";
 import { RequestInspector } from "./RequestInspector";
 import { ResponsePanel } from "./ResponsePanel";
 import { secondaryButtonClass, tabPanelProps, Tabs, type TabItem } from "./ui";
 
-/** The policy the Studio checks against. Execution is off, so no run reaches a model. */
+/** Limits the Studio checks locally for instant feedback; the server applies its own policy again. */
 const POLICY = DEFAULT_POLICY;
+const browserFetch: Fetch = (input, init) => fetch(input, init);
 
 type MobileTab = "messages" | "output" | "settings";
 const MOBILE_TABS: readonly TabItem<MobileTab>[] = [
@@ -35,6 +37,22 @@ export function PromptStudio() {
   const drawerOpener = useRef<HTMLButtonElement>(null);
   const idPrefix = useId();
 
+  // Ask the server whether execution is available. In production during M3 it always says no, so
+  // Run never sends a request; the Studio never assumes access it has not been told about.
+  useEffect(() => {
+    let active = true;
+    void fetchExecutionStatus(browserFetch).then((status) => {
+      if (active) dispatch({ type: "execution", status });
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // The in-flight request, so Cancel (and leaving the page) can abort it.
+  const inFlight = useRef<AbortController | null>(null);
+  useEffect(() => () => inFlight.current?.abort(), []);
+
   const focusAfterRun = useRef(false);
   // After a run, if the focused control was hidden by the switch to Output (mobile), move focus to the
   // Response heading so keyboard and screen-reader users land on the outcome instead of the page body.
@@ -46,10 +64,29 @@ export function PromptStudio() {
   });
 
   const run = () => {
+    if (inFlight.current) return;
     focusAfterRun.current = true;
+    const plan = planRun(state, POLICY);
     dispatch({ type: "run", policy: POLICY });
+    if (plan.kind === "send") {
+      const controller = new AbortController();
+      inFlight.current = controller;
+      void sendGenerate(plan.body, browserFetch, controller.signal, () => performance.now())
+        .then((outcome) => dispatch({ type: "remote", outcome }))
+        .finally(() => {
+          inFlight.current = null;
+        });
+    }
     // On mobile, show the outcome where the response lives.
     setMobileTab("output");
+  };
+  const cancel = () => inFlight.current?.abort();
+  /** Returns an error message, or null when signed in. */
+  const onSignIn = async (code: string): Promise<string | null> => {
+    const result = await signIn(code, browserFetch);
+    if (!result.ok) return result.message;
+    dispatch({ type: "execution", status: await fetchExecutionStatus(browserFetch) });
+    return null;
   };
   const onMobile = (tab: MobileTab) => (tab === mobileTab ? "" : "max-md:hidden");
 
@@ -70,10 +107,10 @@ export function PromptStudio() {
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-[minmax(0,1.85fr)_minmax(0,1.8fr)_minmax(15rem,1fr)]">
         <div {...tabPanelProps(idPrefix, "messages")} className={`flex min-w-0 flex-col [&>section]:flex-1 ${onMobile("messages")}`}>
-          <MessageEditor state={state} errors={view.errors} dispatch={dispatch} onRun={run} onReset={() => dispatch({ type: "reset", defaultModel: POLICY.defaultModel })} headingId={`${idPrefix}-messages-heading`} />
+          <MessageEditor state={state} errors={view.errors} dispatch={dispatch} onRun={run} onCancel={cancel} running={view.status === "submitting"} onReset={() => dispatch({ type: "reset", defaultModel: POLICY.defaultModel })} headingId={`${idPrefix}-messages-heading`} />
         </div>
         <div {...tabPanelProps(idPrefix, "output")} className={`flex min-w-0 flex-col [&>section]:flex-1 ${onMobile("output")}`}>
-          <ResponsePanel state={state} view={view} headingId={`${idPrefix}-response-heading`} />
+          <ResponsePanel state={state} view={view} headingId={`${idPrefix}-response-heading`} onSignIn={onSignIn} />
         </div>
         <div {...tabPanelProps(idPrefix, "settings")} className={`flex min-w-0 flex-col md:max-lg:hidden [&>section]:flex-1 ${onMobile("settings")}`}>
           <ModelSettings state={state} view={view} policy={POLICY} errors={view.errors} dispatch={dispatch} headingId={`${idPrefix}-settings-heading`} />
