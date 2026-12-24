@@ -1,0 +1,135 @@
+import "server-only";
+
+/**
+ * The model execution pipeline behind POST /api/llm/generate. The route file only wires production
+ * dependencies; everything here takes its dependencies as parameters, so the whole pipeline is tested
+ * with real Request objects, a fake clock and the injected test provider.
+ *
+ * Guard order (each failure returns before any later step runs):
+ *  1. method          cheap, no state
+ *  2. kill switch     a disabled or misconfigured deployment answers 503 and reveals nothing else
+ *  3. origin          cross-site requests are refused before any cookie is examined
+ *  4. content type    only application/json, which a cross-site HTML form cannot send
+ *  5. session         signature, expiry and revocation, on every request
+ *  6. rate limits     per access code, then per instance, before the body is read, so a flood
+ *                     cannot make the server buffer and parse bodies
+ *  7. body            at most maxBodyBytes, counted from the stream
+ *  8. JSON + shape    parseLlmRequest: capability-aware runtime validation
+ *  9. policy          checkPolicy: allowlist, sizes, output tokens, effective effort, streaming
+ * 10. lease           concurrency per access code and per instance, held until the provider's work
+ *                     has really finished (not just until the response is sent)
+ * 11. service         deadline, cancellation, output validation
+ */
+import type { LlmError } from "../../llm/contract";
+import { findModel } from "../../llm/models";
+import { checkPolicy, limiterConfigs } from "../../llm/policy";
+import { parseLlmRequest } from "../../llm/validate";
+import { readSessionCookie, verifySessionToken } from "../auth/session";
+import type { ConfigResult } from "../config/env";
+import { isJsonContentType, isSameOrigin, parseJson, readBoundedText } from "../http/request";
+import { errorResponse, jsonResponse, llmError } from "../http/response";
+import type { LimiterStore } from "../limiter-store";
+import type { LlmProvider } from "./provider";
+import { executeGeneration } from "./service";
+
+// #region execution-deps
+export interface ExecutionLog {
+  readonly requestId: string;
+  readonly route: "generate" | "session";
+  readonly status: number;
+  readonly outcome: string;
+  /** The access-code id, never the code or the session token. */
+  readonly codeId?: string;
+  readonly model?: string;
+  readonly durationMs: number;
+}
+
+export interface ExecutionDeps {
+  readonly config: () => ConfigResult;
+  /** null in production during M3: no real provider exists, so execution is unavailable. */
+  readonly provider: LlmProvider | null;
+  readonly store: LimiterStore;
+  /** Wall-clock milliseconds (sessions, limiters, leases). */
+  readonly now: () => number;
+  /** Monotonic milliseconds (durations). */
+  readonly monotonic: () => number;
+  readonly requestId: () => string;
+  /** Metadata only: never prompts, responses, codes or tokens. */
+  readonly log: (entry: ExecutionLog) => void;
+}
+// #endregion
+
+// #region generate-handler
+export function createGenerateHandler(deps: ExecutionDeps): (request: Request) => Promise<Response> {
+  return async (request) => {
+    const requestId = deps.requestId();
+    const started = deps.monotonic();
+    let codeId: string | undefined;
+    let model: string | undefined;
+    const reply = (response: Response, outcome: string) => {
+      deps.log({ requestId, route: "generate", status: response.status, outcome, ...(codeId ? { codeId } : {}), ...(model ? { model } : {}), durationMs: Math.round(deps.monotonic() - started) });
+      return response;
+    };
+    const fail = (error: LlmError, outcome: string, options: { status?: number; headers?: Readonly<Record<string, string>> } = {}) => reply(errorResponse(error, requestId, options), outcome);
+
+    try {
+      if (request.method !== "POST") return fail(llmError("invalid-request", "Use POST."), "method", { status: 405, headers: { Allow: "POST" } });
+
+      const loaded = deps.config();
+      if (!loaded.enabled || deps.provider === null) return fail(llmError("disabled", "Model execution is not available."), loaded.enabled ? "no-provider" : loaded.reason);
+      const { config } = loaded;
+      const provider = deps.provider;
+
+      if (!isSameOrigin(request, config.allowedOrigins)) return fail(llmError("forbidden", "Cross-site requests are not allowed."), "origin");
+      if (!isJsonContentType(request)) return fail(llmError("unsupported-media-type", "Send the request as application/json."), "content-type");
+
+      const nowMs = deps.now();
+      const session = verifySessionToken(readSessionCookie(request.headers.get("cookie")), config, Math.floor(nowMs / 1_000));
+      if (!session.ok) return fail(llmError("unauthenticated", "Sign in with an access code to run prompts."), `session-${session.reason}`);
+      codeId = session.session.codeId;
+
+      const limits = limiterConfigs(config.policy);
+      const perCode = deps.store.take("session", `code:${codeId}`, nowMs, limits.rate);
+      if (!perCode.allowed) return fail(llmError("rate-limited", "Too many requests. Try again shortly.", perCode.retryAfterMs === null ? {} : { retryAfterMs: perCode.retryAfterMs }), `rate-${perCode.reason}`);
+      const perInstance = deps.store.take("instance", "instance", nowMs, { ...limits.rate, capacity: config.instanceRequestsPerMinute, refillPerMinute: config.instanceRequestsPerMinute });
+      if (!perInstance.allowed) return fail(llmError("rate-limited", "The server is handling too many requests. Try again shortly.", perInstance.retryAfterMs === null ? {} : { retryAfterMs: perInstance.retryAfterMs }), `instance-rate-${perInstance.reason}`);
+
+      const body = await readBoundedText(request, config.maxBodyBytes);
+      if (!body.ok) return fail(llmError(body.code, body.message), `body-${body.code}`);
+      const json = parseJson(body.text);
+      if (!json.ok) return fail(llmError("invalid-request", "The request body is not valid JSON."), "json");
+      const parsed = parseLlmRequest(json.value);
+      if (!parsed.ok) return fail(llmError("invalid-request", "The request is not valid.", { fields: parsed.errors }), "validation");
+      model = parsed.value.model;
+      const decision = checkPolicy(parsed.value, config.policy);
+      if (!decision.allowed) return fail(decision.disabled ? llmError("disabled", "Model execution is not available.") : llmError("invalid-request", "The request is outside the server limits.", { fields: decision.errors }), "policy");
+      const capabilities = findModel(parsed.value.model);
+      if (!capabilities) return fail(llmError("invalid-request", "The model is not available."), "model");
+
+      const lease = deps.store.acquire(`code:${codeId}`, requestId, nowMs, limits.concurrency);
+      if (!lease.acquired) {
+        return lease.reason === "instance-busy"
+          ? fail(llmError("busy", "The server is busy. Try again shortly.", { retryAfterMs: 2_000 }), "instance-busy", { status: 503 })
+          : fail(llmError("busy", "A request is already running for this access code."), lease.reason);
+      }
+
+      let execution;
+      try {
+        execution = executeGeneration(parsed.value, capabilities, request.signal, { provider, timeoutMs: config.policy.requestTimeoutMs, now: deps.monotonic });
+      } catch (error) {
+        deps.store.release(requestId);
+        throw error;
+      }
+      // The lease is released when the provider's work has really ended, not when the response is sent:
+      // after a timeout a provider that ignores cancellation still holds capacity, until its lease expires.
+      void execution.settled.finally(() => deps.store.release(requestId));
+
+      const result = await execution.result;
+      if (!result.ok) return fail(result.error, result.diagnostic);
+      return reply(jsonResponse({ response: result.response }, 200, requestId), "ok");
+    } catch {
+      return fail(llmError("internal", "Something went wrong. Try again later."), "internal");
+    }
+  };
+}
+// #endregion
