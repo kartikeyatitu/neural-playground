@@ -243,7 +243,7 @@ Implementations run as compiled code. Never evaluate learner-supplied code with 
 
 | P2·01 Prompt Fundamentals | Lesson (15 sections in 3 chapters, 3 figures, 7 questions) | Available on the feature branch (Prompt Builder, ablation comparison) | Available on the feature branch (introduction and 6 guided lessons) |
 | P2·02 Messages and Roles | Lesson (12 sections in 3 chapters, 5 figures, 7 questions) | Available on the feature branch (Message Builder, history comparison) | Available on the feature branch (introduction and 6 guided lessons) |
-| P2·03 Prompting Techniques | Lesson (20 sections in 4 chapters, 6 figures, 9 questions) | On `feature/prompting-techniques` (6 explorers: shots, roles, contrastive, delimiters, decomposition, generate and verify) | On `feature/prompting-techniques` (introduction and 10 guided lessons, 4 with learner-input runners) |
+| P2·03 Prompting Techniques | Lesson (31 sections in 6 chapters, 24 figures) | Available (8 explorers: shots, roles, contrastive, delimiters, decomposition, generate and verify, reasoning, chaining; the last two load on demand) | Available (introduction and 14 guided lessons, 7 with learner-input runners) |
 
 All 24 Phase 01 experiences are live (V1, PR #9); the 6 Phase 02 experiences are not merged yet. Modules 06–08's Implement
 courses share one layout (`TracedLessonContent`, `TracedLesson`) and one structural test suite

@@ -39,13 +39,13 @@ planned topics are listed as upcoming.
 | 07 | Transformer Architectures | 12 sections | 6 explorers | 10 lessons |
 | 08 | LLM Inference | 15 sections | 7 explorers | 12 lessons |
 
-### Phase 02: Prompt Engineering (feature branch)
+### Phase 02: Prompt Engineering
 
 | # | Module | Learn | Experiment | Implement |
 |---|---|---|---|---|
 | 01 | Prompt Fundamentals | 15 sections | Prompt Builder and ablation | 6 lessons |
 | 02 | Messages and Roles | 12 sections | Message Builder | 6 lessons |
-| 03 | Prompting Techniques (Milestone 02, feature branch) | 20 sections | 6 explorers | 10 lessons |
+| 03 | Prompting Techniques | 31 sections | 8 explorers | 14 lessons |
 
 No model is called: the builders construct prompts and message lists deterministically in the browser, and
 no responses, token counts, costs or latencies are shown.

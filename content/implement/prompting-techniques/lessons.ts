@@ -1,16 +1,33 @@
 /**
- * The Prompting Techniques Implementation Lab: ten guided lessons. Code is never written here;
+ * The Prompting Techniques Implementation Lab: fourteen guided lessons. Code is never written here;
  * lessons name snippets of the real source (code-snippets.generated.ts), and every worked result
  * is computed by the functions when this module loads.
  */
-import { SCIM_EXAMPLES, TICKET_DEMONSTRATIONS, TICKET_LABELS, TICKET_TASK, VERIFY_SCENARIOS } from "../../prompt-engineering/techniques-presets";
+import {
+  ACADEMY_COACHING_RESPONSE,
+  ACADEMY_SAMPLES,
+  ACADEMY_TASK,
+  ACADEMY_WORKED_EXAMPLE,
+  RULE_TEST_TICKETS,
+  SCIM_EXAMPLES,
+  SHADOWED_TICKET_RULE,
+  TICKET_DEMONSTRATIONS,
+  TICKET_LABELS,
+  TICKET_RULES,
+  TICKET_TASK,
+  VERIFY_SCENARIOS,
+} from "../../prompt-engineering/techniques-presets";
+import { combineOutputs } from "../../../lib/prompting/async-chain";
+import { countCalls, validateChain, type CallStep, type ChainStep } from "../../../lib/prompting/chain-plan";
 import { buildContrastiveSection, findContrastiveIssues } from "../../../lib/prompting/contrastive";
 import { buildDecomposedPrompt, planMultiCall } from "../../../lib/prompting/decomposition";
+import { evaluateRules, findRuleIssues, formatRules } from "../../../lib/prompting/decision-rules";
 import { escapeXml, findInjectionHints, formatDelimited, markdownFence } from "../../../lib/prompting/delimiters";
 import { activeDemonstrations, buildShotPrompt, findDemonstrationIssues, formatDemonstration, shotTechnique } from "../../../lib/prompting/demonstrations";
 import { moveItem } from "../../../lib/prompting/list-ops";
 import { composeRolePrompt, personaPlacements } from "../../../lib/prompting/personas";
 import { textStats } from "../../../lib/prompting/prompt-builder";
+import { buildReasoningPrompt, extractFinalAnswer, normalizeAnswer, verifyCalculations, voteOnAnswers, type ReasoningMode } from "../../../lib/prompting/reasoning";
 import { runGenerateVerify, validateJsonFields, validateLabel, validateReadOnlySql } from "../../../lib/prompting/verify";
 import type { TechniqueCourseLessonId } from "../../../lib/prompting-course/techniques-registry";
 import type { GuidedLessonContent } from "../types";
@@ -30,6 +47,20 @@ const steps = [
   { id: "s1", title: "Columns", instruction: "List the columns, excluding salary." },
   { id: "s2", title: "Query", instruction: "Write one read-only SELECT." },
 ];
+
+// Inputs for the four reasoning and chaining lessons. Sample responses are hand-written presets.
+const shadowedRules = { ...TICKET_RULES, rules: [...TICKET_RULES.rules, SHADOWED_TICKET_RULE] };
+const REASONING_MODES: readonly ReasoningMode[] = ["direct", "zero-shot-cot", "few-shot-cot", "structured", "verify-steps"];
+const reasoningBase = { instruction: ACADEMY_TASK.instruction, question: ACADEMY_TASK.question };
+const sampleText = (id: string) => ACADEMY_SAMPLES.find((s) => s.id === id)?.response ?? "";
+const samples5 = ["s1", "s2", "s3", "s4", "s5"].map(sampleText);
+const tieSamples = ["s1", "s2", "s5", "s6"].map(sampleText);
+const callStep = (id: string): CallStep => ({ kind: "call", id, label: id, hypotheticalMs: 0 });
+const chainExample: ChainStep = {
+  kind: "sequence",
+  id: "root",
+  steps: [callStep("plan"), { kind: "refine", id: "refine", check: "review", maxAttempts: 3, body: { kind: "parallel", id: "reviews", branches: [callStep("review"), callStep("tests")] } }],
+};
 
 const SPACE = (name: string) => `The returned ${name} grows with the input; inputs are excluded.`;
 
@@ -477,6 +508,238 @@ export const PT_LESSONS: readonly GuidedLessonContent<TechniqueCourseLessonId>[]
       { question: "Why is there no correction after the final attempt?", options: ["No further attempt will be made", "Corrections are optional", "Validators forbid it", "It would be too long"], answer: 0, explanation: "Building it would be wasted work." },
     ],
   },
+  {
+    id: "decision-rules",
+    title: "Decision rules as data",
+    summary: "Discriminated unions, first-match evaluation, unreachable rules",
+    objectives: ["Model rule conditions as a discriminated union.", "Evaluate ordered rules with a first-match loop and a fallback.", "Prove, without guessing, that a later rule can never fire."],
+    concept: [
+      "A decision rule is data: a condition, a label and an id. Because the rules are data, the same list can be evaluated exactly by code or written into a prompt for a model to interpret. Only code is guaranteed to apply them exactly as written.",
+      "Order matters. `evaluateRules` tries the rules in order and the first match decides, so a later rule whose matches are always caught by an earlier one can never fire. `findRuleIssues` reports such a rule only when `implies` can prove it from the terms; when it cannot prove it, it stays silent rather than guess.",
+    ],
+    code: [
+      { snippet: "decision-rule-types", caption: "Conditions, rules and decisions" },
+      { snippet: "evaluate-rules", caption: "Matching and first-match evaluation" },
+      { snippet: "format-rules", caption: "The same rules as prompt text" },
+      { snippet: "rule-issues", caption: "Conflicts, duplicates and unreachable rules" },
+    ],
+    walkthrough: [
+      { snippet: "decision-rule-types", line: '  | { readonly kind: "containsAll"; readonly terms: readonly string[] };', explanation: "A discriminated union: `kind` tells TypeScript which shape the condition has, and a `switch` over it must handle both." },
+      { snippet: "evaluate-rules", line: "      return terms.length > 0 && found.length === terms.length ? found : null;", explanation: "An empty `containsAll` would be true for every ticket (all of nothing is present), so it is treated as never matching." },
+      { snippet: "evaluate-rules", line: '    if (matched) return { source: "rule", label: rule.label, ruleId: rule.id, matchedTerms: matched };', explanation: "Early return: the first matching rule decides and later rules are not tried." },
+      { snippet: "format-rules", line: '  return ["Apply these rules in order and use the first one that matches:", ...lines, `Otherwise: ${ruleSet.fallback}`].join("\\n");', explanation: "The prompt version states the same order and fallback in words. A model may still misapply it; code does not." },
+      { snippet: "rule-issues", line: "  const covers = (term: string, other: string) => term.includes(other);", explanation: "The only reasoning used: a term that contains another implies it (“charged twice” contains “charged”)." },
+      { snippet: "rule-issues", line: "    const shadow = rules.slice(0, i).find((r) => implies(rule.condition, r.condition));", explanation: "A rule is unreachable when some earlier rule is proven to catch everything it matches." },
+    ],
+    dataFlow: ["The ticket text and the ordered rules arrive.", "Each rule's terms are normalised and searched for in the normalised text.", "The first match returns its label; otherwise the fallback.", "Separately, `findRuleIssues` checks the rule list itself for dead or contradictory rules."],
+    worked: {
+      caption: "Computed from the ticket rules",
+      rows: [
+        { label: "labels for the five test tickets", working: "first match wins", result: show(RULE_TEST_TICKETS.map((t) => evaluateRules(TICKET_RULES, t).label)) },
+        { label: "issues after adding “password reset email”", working: "rule 1 already catches it", result: findRuleIssues(shadowedRules).map((i) => i.message).join(" ") },
+        { label: "formatRules(TICKET_RULES), first two lines", working: "same order as the code", result: formatRules(TICKET_RULES).split("\n").slice(0, 2).join("\n") },
+      ],
+    },
+    concepts: [
+      { name: "Discriminated unions", why: "One `kind` field selects the shape; the compiler checks every case is handled." },
+      { name: "Early return in a loop", why: "Expresses “first match wins” directly." },
+      { name: "Sound but incomplete checks", why: "`implies` never reports a false positive; it accepts missing some real overlaps." },
+    ],
+    complexity: {
+      time: "evaluateRules: O(R·(L + T·L)) for R rules, T terms per rule and text length L (the text is normalised once per rule, then searched for each term). findRuleIssues: O(R²·T²·ℓ) for term length ℓ.",
+      auxiliary: "O(L + T) for the normalised text and the matched terms.",
+      total: "O(L + T): the decision holds at most one rule's matched terms; inputs excluded.",
+      note: "Normalising the text once before the loop would remove the repeated O(L) work; for a handful of rules the simpler version is clear and fast enough.",
+    },
+    alternatives: [
+      { option: "Let a model classify with the rules in the prompt", tradeOff: "Handles paraphrases that keywords miss, but costs a request and may not follow the order; the Experiment's routing part compares both." },
+      { option: "Regular expressions as conditions", tradeOff: "More expressive, but implication between regular expressions cannot be checked this simply." },
+    ],
+    exercises: [{ task: "Add a `notContains` condition kind. What does TypeScript make you change, and what happens to `implies`?", hint: "Search for every `switch (condition.kind)`.", solution: "The union gains a member, so `matchCondition` fails to compile until the new case is handled. `implies` cannot easily reason about negation, so it should return false for it, which keeps it sound." }],
+    mistakes: [{ mistake: "Putting broad rules before narrow ones", consequence: "The narrow rule becomes unreachable; `findRuleIssues` flags it when it can prove it." }],
+    related: [
+      { label: "Routing explorer", href: `${LAB}#chaining.routing` },
+      { label: "Learn: explicit decision rules", href: `${LEARN}#decision-rules` },
+    ],
+    quiz: [
+      { question: "A ticket matches rules 2 and 3. Which label is used?", options: ["Rule 2's", "Rule 3's", "The fallback", "Both"], answer: 0, explanation: "The first match wins." },
+      { question: "Why does an empty `containsAll` never match?", options: ["Otherwise it would match every ticket", "Empty arrays throw", "TypeScript forbids it", "For speed"], answer: 0, explanation: "“All of no terms” is vacuously true." },
+    ],
+  },
+  {
+    id: "reasoning-extraction",
+    title: "Reasoning prompts and answer extraction",
+    summary: "Record lookups, regular expressions, type predicates",
+    objectives: ["Build five reasoning prompts from one function.", "Extract exactly one final answer, or report why not.", "Normalise answers so equal values compare equal."],
+    concept: [
+      "Every reasoning mode asks for the same last line, `Answer: …`. The working above it is for people and code to inspect; it is not a view of how a model computed the answer. Code reads only the answer line.",
+      "Extraction never guesses. No answer line, several answer lines, a blank answer and an empty response are separate, named failures. That matters later: voting must know which samples gave no usable answer.",
+    ],
+    code: [
+      { snippet: "reasoning-prompts", caption: "One builder, five modes" },
+      { snippet: "extract-answer", caption: "Extraction and normalisation" },
+    ],
+    walkthrough: [
+      { snippet: "reasoning-prompts", line: '  if (input.mode === "few-shot-cot") {', explanation: "Only few-shot mode adds the worked examples; the others ignore them even if given." },
+      { snippet: "reasoning-prompts", line: "  parts.push(`Question: ${normalizeContent(input.question)}`);", explanation: "The question always comes last, after the guidance and any examples." },
+      { snippet: "extract-answer", line: "const ANSWER_LINE = /^\\s*answer\\s*:(.*)$/i;", explanation: "Anchored at the start of a line and case-insensitive, so “My answer: 3” in prose is not an answer line." },
+      { snippet: "extract-answer", line: "    .filter((m): m is RegExpExecArray => m !== null)", explanation: "A type predicate: after the filter, TypeScript knows the array has no nulls." },
+      { snippet: "extract-answer", line: '  if (values.length > 1) return { ok: false, reason: "multiple" };', explanation: "Two answers are ambiguous; picking the last one would hide the problem." },
+      { snippet: "extract-answer", line: '  if (/^-?\\d{1,3}(,\\d{3})+(\\.\\d+)?$|^-?\\d+(\\.\\d+)?$/.test(text)) return String(Number(text.replace(/,/g, "")));', explanation: "Plain numbers are rewritten canonically, so 10,920 and 10920.00 compare equal; anything else is compared as text." },
+    ],
+    dataFlow: ["The mode selects a guidance sentence from a Record.", "The prompt is assembled: instruction, guidance, examples (few-shot only), question.", "A response comes back (here, hand-written).", "`extractFinalAnswer` finds the single answer line; `normalizeAnswer` makes it comparable."],
+    worked: {
+      caption: "Computed from the attendance task and its hand-written samples",
+      rows: [
+        { label: "prompt length by mode", working: "direct, zero-shot, few-shot, structured, verify", result: REASONING_MODES.map((mode) => `${mode}: ${textStats(buildReasoningPrompt({ ...reasoningBase, mode, examples: [ACADEMY_WORKED_EXAMPLE] })).characters}`).join(" · ") },
+        { label: "extractFinalAnswer(sample 1)", working: "one answer line", result: show(extractFinalAnswer(sampleText("s1"))) },
+        { label: "extractFinalAnswer(sample 4)", working: "prose only", result: show(extractFinalAnswer(sampleText("s4"))) },
+        { label: 'normalizeAnswer("10,920.00")', working: "commas and trailing zeros", result: normalizeAnswer("10,920.00") },
+      ],
+    },
+    concepts: [
+      { name: "`Record<Union, string>`", why: "The compiler requires a guidance sentence for every mode." },
+      { name: "Type predicates", why: "`(m): m is RegExpExecArray` narrows the filtered array's type." },
+      { name: "Result unions instead of exceptions", why: "Malformed responses are expected data, not crashes." },
+    ],
+    complexity: { time: "O(n) for a response of n characters (split, one regular expression per line).", auxiliary: "O(n) for the lines and matches.", total: "O(a) for the returned answer of length a; inputs excluded.", note: "Prompt building is O(P) in the total length of its parts." },
+    alternatives: [
+      { option: "Take the last number in the response", tradeOff: "Works on tidy answers and silently picks the wrong number on untidy ones." },
+      { option: "Structured output (JSON with an answer field)", tradeOff: "More reliable to parse; covered in a later module. The answer-line contract works with plain text." },
+    ],
+    exercises: [{ task: "Make `normalizeAnswer` accept a trailing unit, so “10920 dollars” equals “10920”. What could go wrong?", hint: "Think about “10920 cents”.", solution: "Strip a known unit list only. Stripping any trailing word would make “10920 cents” equal “10920”, which is a different amount." }],
+    mistakes: [{ mistake: "Treating the working as the model's actual reasoning", consequence: "The text can look right while the answer was produced differently; check the working with code instead." }],
+    related: [
+      { label: "Reasoning prompts explorer", href: `${LAB}#reasoning.prompts` },
+      { label: "Learn: chain-of-thought", href: `${LEARN}#chain-of-thought` },
+    ],
+    quiz: [
+      { question: "A response has two lines starting with “Answer:”. What is extracted?", options: ["Nothing; the reason is “multiple”", "The last one", "The first one", "Both"], answer: 0, explanation: "Ambiguity is reported, not resolved." },
+      { question: "What does few-shot CoT add over zero-shot CoT?", options: ["Worked examples showing the format", "A different answer line", "A second question", "Nothing"], answer: 0, explanation: "Same guidance, plus examples." },
+    ],
+  },
+  {
+    id: "self-consistency-arithmetic",
+    title: "Self-consistency and arithmetic checks",
+    summary: "Stable sorting, tallies, recursive descent, bounded recursion",
+    objectives: ["Count votes against all samples and name the verdict.", "Parse arithmetic with recursive descent and bounded nesting.", "Recompute each calculation line, and know what that cannot catch."],
+    concept: [
+      "Self-consistency compares several sampled responses to the same prompt. The verdict is a strict majority (more than half of all samples, malformed ones included), a plurality, a tie, or no valid answers. Ties are reported, never broken silently. Agreement describes these samples; it is not confidence, and samples can agree on a wrong answer.",
+      "Verifying arithmetic means recomputing it. A small grammar is parsed by recursive descent, one function per precedence level, with no `eval`. Each line “expression = number” is recomputed and compared. A copied wrong input value still passes, because its arithmetic is correct.",
+    ],
+    code: [
+      { snippet: "self-consistency", caption: "Tallies and the verdict" },
+      { snippet: "arithmetic", caption: "The restricted parser" },
+      { snippet: "verify-calculations", caption: "Recomputing calculation lines" },
+    ],
+    walkthrough: [
+      { snippet: "self-consistency", line: "  const sorted = [...tallies].sort((a, b) => b.count - a.count);", explanation: "`sort` is stable, so equal counts keep the order they first appeared; the copy leaves `tallies` unchanged." },
+      { snippet: "self-consistency", line: '    if (leaders.length > 1) verdict = { kind: "tie", answers: leaders.map((t) => t.answer), count: top.count };', explanation: "Every answer with the top count is reported." },
+      { snippet: "self-consistency", line: '    else if (top.count * 2 > total) verdict = { kind: "strict-majority", answer: top.answer, count: top.count };', explanation: "More than half of all samples, using integer arithmetic instead of division." },
+      { snippet: "arithmetic", line: "    if (depth > MAX_NESTING) fail(`Brackets or minus signs are nested more than ${MAX_NESTING} levels deep.`);", explanation: "Recursion is bounded, so a hostile input cannot exhaust the call stack." },
+      { snippet: "arithmetic", line: '        if (right === 0) fail("Division by zero.");', explanation: "Reported as an error instead of producing Infinity." },
+      { snippet: "arithmetic", line: "  return Math.round(a * scale) === Math.round(b * scale);", explanation: "The floating-point policy: equal after rounding to two decimals." },
+      { snippet: "verify-calculations", line: '    if (!/[+\\-*×/÷]/.test(expression.replace(/^-/, ""))) return;', explanation: "Only lines with an operator count as calculations, so “Squad = 24” is ignored." },
+    ],
+    dataFlow: ["Each sample's answer is extracted and normalised.", "Answers are tallied; failures are recorded with their reasons.", "The verdict is chosen from the sorted tallies and the total.", "Separately, each calculation line is parsed and recomputed."],
+    worked: {
+      caption: "Computed from the hand-written attendance samples",
+      rows: [
+        { label: "voteOnAnswers(samples 1–5).verdict", working: "one sample has no answer line", result: show(voteOnAnswers(samples5).verdict) },
+        { label: "voteOnAnswers(samples 1, 2, 5, 6).verdict", working: "two against two", result: show(voteOnAnswers(tieSamples).verdict) },
+        { label: "coaching response, line statuses", working: "18 × 40 is 720, not 760", result: show(verifyCalculations(ACADEMY_COACHING_RESPONSE).map((c) => c.status)) },
+        { label: "sample 6, line statuses", working: "copied 21 instead of 22", result: `${show(verifyCalculations(sampleText("s6")).map((c) => c.status))}, yet its answer is ${show(extractFinalAnswer(sampleText("s6")))}` },
+      ],
+    },
+    concepts: [
+      { name: "Recursive descent", why: "One function per precedence level: expression → term → factor." },
+      { name: "Stable sort", why: "Ties keep first-appearance order, so the display is deterministic." },
+      { name: "Arrays instead of Map", why: "A linear search over a few distinct answers is simple and follows the project rules." },
+    ],
+    complexity: {
+      time: "Voting: O(S·(L + A)) for S samples of length L and A distinct answers, plus O(A log A) to sort. Parser: O(n) in the expression length.",
+      auxiliary: "Voting: O(S) for tallies and failures. Parser: O(n) tokens plus call depth bounded by 3 × MAX_NESTING frames.",
+      total: "Voting: O(S) for the result's tallies and sample positions. Parser: O(1) for the number or error message.",
+      note: "Auxiliary space is what the function uses while running; total adds what it returns. Inputs are excluded from both.",
+    },
+    alternatives: [
+      { option: "Break ties by picking the first answer", tradeOff: "Always gives an answer, but hides real disagreement." },
+      { option: "`eval` or `Function` for arithmetic", tradeOff: "Never: it would run arbitrary code from model output." },
+    ],
+    exercises: [{ task: "Add `%` (remainder) to the grammar. Which function changes, and which precedence should it have?", hint: "Look at `term`.", solution: "Accept `%` in the tokenizer and in `term`, alongside × and ÷, with the same division-by-zero check." }],
+    mistakes: [{ mistake: "Counting a majority among valid answers only", consequence: "Two agreeing samples out of five would look like a majority when three gave nothing usable." }],
+    related: [
+      { label: "Self-consistency explorer", href: `${LAB}#reasoning.votes` },
+      { label: "Arithmetic check explorer", href: `${LAB}#reasoning.arithmetic` },
+      { label: "Learn: self-consistency", href: `${LEARN}#self-consistency` },
+    ],
+    quiz: [
+      { question: "Five samples: 2 say 5, 1 says 6, 2 have no answer line. The verdict is…", options: ["plurality", "strict-majority", "tie", "no-valid-answers"], answer: 0, explanation: "2 is the most, but not more than half of 5." },
+      { question: "Every calculation line is correct. Is the answer right?", options: ["Not necessarily: an input could be misread", "Yes, always", "Only with majority", "Only for whole numbers"], answer: 0, explanation: "The check verifies the arithmetic, not the inputs." },
+    ],
+  },
+  {
+    id: "async-chains",
+    title: "Async chains with an injected model",
+    summary: "async/await, Promise.all, AbortSignal, error causes",
+    objectives: ["Run a chain plan with async/await and a model function passed in.", "Run independent branches with Promise.all and cancel siblings on failure.", "Propagate errors with a code, the step and the original cause."],
+    concept: [
+      "`runChain` executes the same `ChainStep` plans the Experiment draws. It never reaches a model on its own: every request goes through the `model` function it is given. Here that is a scripted mock whose replies are written by hand; a later milestone can pass a real service without changing the executor.",
+      "Sequence awaits one step after another. Parallel starts every branch at once with `Promise.all`; if one fails, a shared `AbortController` cancels the others. Refine repeats its body until a check passes, never more than `maxAttempts` times, with the first attempt counted. Every failure becomes a `ChainError` with a code, the step id and the original error as `cause`.",
+      "The in-page tests cover the synchronous parts. The asynchronous behaviour is tested with Vitest and fake timers (shown below), because these in-page tests run synchronously.",
+    ],
+    code: [
+      { snippet: "async-chain-types", caption: "The injected model, handlers and errors" },
+      { snippet: "run-chain", caption: "The executor" },
+      { snippet: "mock-model", caption: "The scripted mock used in tests" },
+      { snippet: "tests-async-chain", caption: "Its tests (lib/prompting/async-chain.test.ts)" },
+    ],
+    walkthrough: [
+      { snippet: "async-chain-types", line: "export type ModelFn = (request: ModelRequest, signal: AbortSignal) => Promise<string>;", explanation: "Dependency injection with a function type: anything with this shape can stand in for a model." },
+      { snippet: "async-chain-types", line: "    super(message, cause === undefined ? undefined : { cause });", explanation: "The standard `cause` option keeps the original error attached for logging and debugging." },
+      { snippet: "run-chain", line: "    return await h.model({ stepId: step.id, prompt: h.prompt(step, input) }, signal);", explanation: "`return await` inside `try` is deliberate: without `await`, a rejection would skip this `catch`." },
+      { snippet: "run-chain", line: "      for (const next of step.steps) current = await runStep(next, current, h, signal, run);", explanation: "Each step waits for the previous one and receives its output." },
+      { snippet: "run-chain", line: "          group.abort(error);", explanation: "The first failing branch cancels its siblings; `Promise.all` rejects with that first error." },
+      { snippet: "run-chain", line: "      for (let attempt = 1; attempt <= step.maxAttempts; attempt += 1) {", explanation: "A counted loop: it cannot run more than maxAttempts times, and validation has already capped maxAttempts." },
+      { snippet: "mock-model", line: '    if (!reply) throw new Error(`The mock has no reply ${index + 1} for step "${request.stepId}".`);', explanation: "An unexpected extra request fails the test instead of returning made-up text." },
+      { snippet: "tests-async-chain", line: "    await vi.advanceTimersByTimeAsync(1); // 500 ms in total, not 300 + 500", explanation: "Fake timers show that parallel branches overlap: the run finishes at the slowest branch's delay." },
+    ],
+    dataFlow: ["`runChain` validates the plan and creates the run state.", "`runStep` switches on the step kind and recurses into children.", "Call steps build a prompt and await the injected model.", "Outputs flow onward; failures become ChainErrors that reject the returned promise."],
+    worked: {
+      caption: "Computed synchronously for a small plan (the async run itself is tested in Vitest)",
+      rows: [
+        { label: "countCalls(plan)", working: "plan, then a review and a test pass in parallel, refined up to 3 times", result: show(countCalls(chainExample)) },
+        { label: "validateChain(empty sequence)", working: "rejected before any request", result: validateChain({ kind: "sequence", id: "s", steps: [] }).map((i) => i.message).join(" ") },
+        { label: 'combineOutputs(["review", "tests"], …)', working: "branch order", result: combineOutputs(["review", "tests"], ["(review output)", "(tests output)"]) },
+      ],
+    },
+    concepts: [
+      { name: "`async`/`await`", why: "Asynchronous steps read like sequential code." },
+      { name: "`Promise.all`", why: "Starts independent work together and rejects on the first failure." },
+      { name: "`AbortController` and `AbortSignal`", why: "Standard cancellation, shared by `fetch` and this executor." },
+      { name: "Dependency injection", why: "Tests pass a mock; production can pass a real service." },
+    ],
+    complexity: {
+      time: "O(N) executor work for N plan nodes per pass, plus the model calls themselves; refine can repeat its body up to maxAttempts times.",
+      auxiliary: "O(d + b) for recursion depth d and b pending branch promises.",
+      total: "O(C + Σ output) for the trace of C calls and the outputs held while combining; inputs excluded.",
+      note: "Wall-clock time depends on the model calls, not this code: a parallel group takes as long as its slowest branch.",
+    },
+    alternatives: [
+      { option: "Promise.allSettled for parallel groups", tradeOff: "Keeps every branch's result even when one fails; useful when partial results are acceptable." },
+      { option: "A workflow library", tradeOff: "Retries, persistence and observability built in, but a dependency and far more than this course needs." },
+    ],
+    exercises: [{ task: "Add a per-call timeout to `runChain` without changing the mock. How would you combine it with the caller's signal?", hint: "`AbortSignal.timeout` and `AbortSignal.any`.", solution: "Pass `AbortSignal.any([signal, AbortSignal.timeout(ms)])` to the model call, and report a timeout as its own error code, distinct from a cancellation by the caller." }],
+    mistakes: [{ mistake: "Running dependent steps with Promise.all", consequence: "A step starts before the output it needs exists." }],
+    related: [
+      { label: "Workflow explorer", href: `${LAB}#chaining.workflow` },
+      { label: "Learn: prompt chaining", href: `${LEARN}#prompt-chaining` },
+    ],
+    quiz: [
+      { question: "One of two parallel branches rejects. What happens?", options: ["runChain rejects with that error and the other branch is cancelled", "The other branch's output is returned", "Both are retried", "Nothing until both finish"], answer: 0, explanation: "Promise.all rejects on the first failure; the shared controller aborts the sibling." },
+      { question: "Why is the model a parameter rather than imported?", options: ["Tests can inject a mock and production a real service", "Imports are slower", "TypeScript requires it", "To save memory"], answer: 0, explanation: "Dependency injection keeps the executor testable." },
+    ],
+  },
 ];
 
 export const PT_INTRODUCTION = {
@@ -490,5 +753,7 @@ export const PT_INTRODUCTION = {
     "Delimiters with correct escaping",
     "Decomposition, immutable list operations and focus management",
     "Deterministic validators and a bounded retry loop",
+    "Decision rules, reasoning prompts and answer extraction",
+    "Self-consistency voting, a restricted arithmetic parser and an async chain executor",
   ],
 };

@@ -34,7 +34,7 @@ const COURSES: {
 }[] = [
   { name: "Prompt Fundamentals", ids: PROMPT_COURSE_LESSON_IDS, lessons: PF_LESSONS, snippets: PF_SNIPPETS, tests: PROMPT_COURSE_TESTS, module: "prompt-fundamentals", explorers: ["builder", "ablation"] },
   { name: "Messages and Roles", ids: MESSAGE_COURSE_LESSON_IDS, lessons: MR_LESSONS, snippets: MR_SNIPPETS, tests: MESSAGE_COURSE_TESTS, module: "messages-and-roles", explorers: ["builder", "compare"] },
-  { name: "Prompting Techniques", ids: TECHNIQUE_COURSE_LESSON_IDS, lessons: PT_LESSONS, snippets: PT_SNIPPETS, tests: TECHNIQUE_COURSE_TESTS, module: "prompting-techniques", explorers: ["shots", "roles", "contrastive", "delimiters", "decomposition", "verify"] },
+  { name: "Prompting Techniques", ids: TECHNIQUE_COURSE_LESSON_IDS, lessons: PT_LESSONS, snippets: PT_SNIPPETS, tests: TECHNIQUE_COURSE_TESTS, module: "prompting-techniques", explorers: ["shots", "roles", "contrastive", "delimiters", "decomposition", "verify", "reasoning.prompts", "reasoning.calculation", "reasoning.votes", "reasoning.arithmetic", "chaining.workflow", "chaining.latency", "chaining.routing", "chaining.refinement"] },
 ];
 
 describe.each(COURSES)("$name Implement course", ({ ids, lessons, snippets, tests, module, explorers }) => {

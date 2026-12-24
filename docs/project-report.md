@@ -27,7 +27,7 @@ The registry (`content/modules.ts`) groups modules into phases. Built modules ha
 | Phase | Group | Status |
 |---|---|---|
 | 01 | LLM Fundamentals | 8 modules, complete and live |
-| 02 | Prompt Engineering | Prompt Fundamentals and Messages and Roles built (Milestone 01); Prompting Techniques on `feature/prompting-techniques` (Milestone 02); 9 topics upcoming: Context Engineering, Model Parameters, Structured Outputs, Prompt Templates, Prompt Chaining, Model Comparison, Evaluations, Prompt Versioning and Optimization, Security and Reliability |
+| 02 | Prompt Engineering | Prompt Fundamentals and Messages and Roles built (Milestone 01); Prompting Techniques (Milestone 02); 9 topics upcoming: Context Engineering, Model Parameters, Structured Outputs, Prompt Templates, Prompt Chaining, Model Comparison, Evaluations, Prompt Versioning and Optimization, Security and Reliability |
 | 03 | RAG and Retrieval | Upcoming: document processing, chunking, embeddings and vector databases, semantic search, hybrid retrieval, reranking, RAG pipelines, Graph RAG |
 | 04 | Agentic AI and MCP | Upcoming: tool calling, agent execution loops, workflow orchestration, MCP, multi-agent systems, agent memory, human-in-the-loop workflows |
 | 05 | Practical AI Projects | Upcoming: resume parser, support ticket classifier, AI SQL generator, AI schema mapper, OpenAPI specification generator, AI code reviewer |
@@ -54,7 +54,7 @@ Each module has three tabs:
 
 | P2·1 | Prompt Fundamentals | Full lesson (15 sections, 3 chapters) | Prompt Builder and ablation (branch) | 6 guided lessons + intro (branch) |
 | P2·2 | Messages and Roles | Full lesson (12 sections, 3 chapters) | Message Builder (branch) | 6 guided lessons + intro (branch) |
-| P2·3 | Prompting Techniques | Full lesson (20 sections, 4 chapters, 6 figures) | 6 explorers (Milestone 02 branch) | 10 guided lessons + intro, 4 runners (Milestone 02 branch) |
+| P2·3 | Prompting Techniques | Full lesson (31 sections, 6 chapters, 24 figures) | ✅ Live (8 explorers) | ✅ Live (14 guided lessons + intro, 7 runners) |
 
 All 24 Phase 01 experiences (8 modules × 3) are live. The 6 Phase 02 experiences exist on the feature branch only.
 
@@ -325,10 +325,10 @@ loop until <eos>, max new tokens or the context limit;  KV cache: prefill once, 
 - **Messages and Roles:** single string versus messages; system, developer, user, assistant and tool roles; provider differences; conversation history; why an acknowledgement is not a policy; stateless versus server-managed state; instruction priority versus factual trust; history and the context window. Experiment: Message Builder with keyboard-accessible reordering, tool call IDs, history on/off, educational JSON and a with/without-history comparison.
 - **No model calls.** Nothing is sent anywhere; no responses, token counts, costs or latencies are shown. Hand-written assistant turns are labelled.
 
-### Prompt Engineering · Module 03: Prompting Techniques (Milestone 02, `feature/prompting-techniques`, not merged)
-- **Learn:** zero-, one- and few-shot prompting; in-context learning versus fine-tuning; selecting, ordering and balancing examples; conflicting demonstrations; role prompting versus API message roles; contrastive examples; Markdown, XML-style and JSON delimiters; trusted versus untrusted content; single- and multi-call decomposition; reasoning guidance and unfaithful explanations; structured plans; generate-and-verify; critique and refinement; prompt chaining; controlled comparison. Each technique is tied back to tokens, attention, the context window and prefill.
-- **Experiment:** six explorers. Shot comparison derives the technique from active examples; role prompting compares personas and shows persona versus message role; contrastive SCIM 2.0 mapping with contradiction checks; delimiter builder with correct XML escaping and a synthetic injection; decomposition with a conceptual multi-call plan; generate-and-verify with hand-written candidates, real validators and a bounded retry.
-- **Implement:** ten guided lessons; four run the code on learner input (`LessonRunner`).
+### Prompt Engineering · Module 03: Prompting Techniques (Milestone 02, merged as PR #14)
+- **Learn:** 31 sections in 6 chapters: zero-, one- and few-shot prompting; in-context learning versus fine-tuning; selecting, ordering and balancing examples; conflicting demonstrations; role prompting versus API message roles; contrastive examples; explicit decision rules; Markdown, XML-style and JSON delimiters; trusted versus untrusted content; chain-of-thought and verifiable working; single- and multi-call decomposition; self-consistency; the limits of explanations; generate-and-verify; critique and refinement; independent verification; prompt chaining; workflows versus agents; controlled comparison. Each technique is tied back to tokens, attention, the context window and prefill.
+- **Experiment:** eight explorers. Shot comparison derives the technique from active examples; role prompting compares personas and shows persona versus message role; contrastive SCIM 2.0 mapping with contradiction checks; delimiter builder with correct XML escaping and a synthetic injection; decomposition with a conceptual multi-call plan; generate-and-verify with hand-written candidates, real validators and a bounded retry; reasoning (five prompt modes, a cents-exact sports-academy calculation, self-consistency voting with ties and malformed samples, arithmetic verification by a restricted parser); chaining (an SVG workflow graph, hypothetical sequential and parallel latency, deterministic versus model routing, bounded refinement). The last two load on demand.
+- **Implement:** fourteen guided lessons; seven run the code on learner input (`LessonRunner`). The last lesson runs chain plans with `async`/`await` against an injected, scripted mock model.
 - **No model calls.** All sample outputs are hand-written and labelled; validators are deterministic code.
 
 ### Product principles (followed throughout)
@@ -345,7 +345,7 @@ loop until <eos>, max new tokens or the context limit;  KV cache: prefill once, 
 - **Framework:** Next.js 16.4.6 (App Router, Turbopack) with `cacheComponents` and `partialPrefetching` on. React 19.3.
 - **Language:** strict TypeScript, with `exactOptionalPropertyTypes` and `noUncheckedIndexedAccess`.
 - **Styling:** Tailwind CSS 4, dark design tokens (`bg-canvas`, `bg-surface`, `text-fg`, `text-muted`, `border-line`, `accent`).
-- **Tests:** Vitest 4 in a node environment. 1,914 tests in 101 files on `main` after PR #12; 1,972 in 104 files on `feature/prompting-techniques`.
+- **Tests:** Vitest 4 in a node environment. 2,063 tests in 111 files on `main` after PR #14; see `docs/model-integration-architecture.md` for the current branch.
 - **Runtime dependencies:** only `next`, `react` and `react-dom`. No chart, 3D or maths libraries. No backend or database.
 - **CI:** GitHub Actions (`quality.yml`) runs test, typecheck and lint on every push and pull request.
 - **Deployment:** Vercel Git integration. Branches get preview deployments, and `main` deploys to production.
@@ -482,7 +482,8 @@ scripts/check-figure-layout.mjs  overlap, containment, wrapping and SVG-text aud
   - All 26 routes return 200 and render without overflow, console errors or preview banners at 1440, 834 and 390 px; all 26 internal link targets return 200.
   - The LLM Inference Learn page, 7 explorers and 13 Implement pages have 0 layout problems at the three widths.
 
-- **Phase 02, Milestone 02: Prompting Techniques (`feature/prompting-techniques`, not merged):** see `docs/phase-02-milestone-02-report.md`.
+- **Phase 02, Milestone 02: Prompting Techniques (merged as PR #14 and deployed; closed with four more Implement lessons):** see `docs/phase-02-milestone-02-report.md`.
+- **Phase 02, Model Integration Foundation (architecture accepted with amendments; M1 contract, capability registry, validation, policy and limiters implemented in `lib/llm/` on `feature/model-integration-foundation`, uncommitted):** see `docs/model-integration-architecture.md`.
   - 1,972 tests in 104 files; typecheck, lint, `git diff --check`, snippets and build exit 0 (44 static pages; the three new routes static).
   - 35 routes × 3 widths without overflow or console errors; all internal links 200; unknown and upcoming URLs 404; layout checker clean on the new pages and every explorer tab.
   - JavaScript: every existing route identical to `main` (route JS with prefetch blocked, totals and gzip); new routes 475.0 / 531.0 / 515.7 KB route JS (Learn / Experiment / Implement).

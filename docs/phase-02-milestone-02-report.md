@@ -1,29 +1,47 @@
 # Phase 02 · Milestone 02: Prompting Techniques
 
-**Status:** implemented on `feature/prompting-techniques`, branched from `main` at `d6b6741`.
-**Not committed, merged or deployed.** Documentation PR #13 (closing Milestone 01) was open and unmerged when
-this branch was created; it was left open as requested, so this branch is based on `main` without it. A small
-docs-only conflict with #13 is expected in `README.md`, `docs/project-report.md` and
-`docs/module-experience-standard.md`.
-Recorded 23 December 2026.
+**Status:** merged to `main` as PR #14 (`97e6c97`, 23 December 2026) and deployed to production by
+Vercel's Git integration. The milestone was closed on 24 December 2026 by the four Implement lessons
+listed under Checkpoint 4, on branch `feature/model-integration-foundation` (uncommitted at the time of
+writing). Documentation PR #13 (closing Milestone 01) was left open as requested.
 
 ## Scope
 
 In scope, and done: Prompt Engineering Module 03, Prompting Techniques, with Learn, Experiment and Implement.
 
-Out of scope, and not started: real model API calls, streaming, API keys, authentication, databases,
-persistence, workflow libraries, and the next curriculum module.
+Out of scope: real model API calls, streaming, API keys, authentication, databases, persistence and
+workflow libraries. Model integration is planned separately in `docs/model-integration-architecture.md`.
 
 ## What was built
 
 | Route | What it contains |
 | --- | --- |
-| `/learn/prompting-techniques` | 20 sections in 4 chapters: zero/one/few-shot, in-context learning versus fine-tuning, example selection, ordering, conflicts, role prompting versus message roles, contrastive examples, delimiters, untrusted content, decomposition (single and multi-call), reasoning guidance and its limits, structured plans, generate-and-verify, critique and refinement, prompt chaining, controlled comparison. 6 computed figures (2 SVG), 4 tables, 9 knowledge-check questions |
-| `/learn/prompting-techniques/experiment` | Six explorers, each a URL-hash tab: A shot comparison, B role prompting, C contrastive examples (SCIM 2.0), D delimiters with a synthetic injection, E task decomposition (OpenAPI and SQL), F generate and verify |
-| `/learn/prompting-techniques/implement` | Introduction and 10 guided lessons; 32 reference tests run in the browser; 4 lessons run their code on learner input |
+| `/learn/prompting-techniques` | 31 sections in 6 chapters, with 24 figures computed from `lib/prompting`. Topics: what a technique is, choosing by task, zero/one/few-shot, in-context learning, selecting, ordering and conflicting examples, example bias, role prompting, contrastive examples, explicit decision rules, delimiters and untrusted content, chain-of-thought (zero- and few-shot), verifiable working, decomposition, self-consistency, the limits of explanations, generate-and-verify, programmatic validation, critique and refinement, independent verification, prompt chaining, CoT versus chaining, workflows versus agents, comparing techniques |
+| `/learn/prompting-techniques/experiment` | Eight explorers, each a URL-hash tab: A shot comparison, B role prompting, C contrastive examples (SCIM 2.0), D delimiters with a synthetic injection, E task decomposition, F generate and verify, G reasoning and self-consistency (prompts, sports-academy calculation, voting, arithmetic checks), H prompt chaining (workflow diagram, latency, routing, bounded refinement). G and H load on demand; their parts are addressed as `#reasoning.votes`, `#chaining.routing` and so on |
+| `/learn/prompting-techniques/implement` | Introduction and 14 guided lessons; reference tests for every lesson run in the browser; 7 lessons run their code on learner input |
 
 No model is called. Every sample output is written by hand and labelled; every validator is deterministic
-TypeScript. Character counts are Unicode code points, not tokens.
+TypeScript; every latency is a hypothetical input. Character counts are Unicode code points, not tokens.
+
+## Checkpoint history
+
+| Checkpoint | What changed |
+| --- | --- |
+| 1 | First version: 20 Learn sections, explorers A–F, 10 Implement lessons. The tables below the Architecture section were recorded at this point |
+| 2 | Learn revised to 31 sections in 6 chapters. New pure libraries: `decision-rules.ts`, `reasoning.ts`, `chain-plan.ts` |
+| 3 | Explorers G and H, with `academy.ts`, `workflow.ts`, `reasoning-state.ts`, `chaining-state.ts`; Learn sections link to the matching explorer part. Merged as PR #14 |
+| 4 (closure) | Implement lessons 11–14: decision rules; reasoning prompts and answer extraction; self-consistency and arithmetic checks; async chains with an injected mock model (`async-chain.ts`, `mock-model.ts`) |
+
+### Checkpoint 4: the async chain executor
+
+`lib/prompting/async-chain.ts` runs the same `ChainStep` plans the Experiment draws, with `async`/`await`:
+
+- **Injected model.** Every request goes through a `ModelFn = (request, signal) => Promise<string>` passed in by the caller. Tests and lessons pass `createMockModel` (`mock-model.ts`), which returns scripted, hand-written text per step and fails on any request it was not scripted for.
+- **Concurrency.** Parallel groups use `Promise.all`; a shared `AbortController` cancels the remaining branches when one fails.
+- **Routing and refinement.** Routes are decided by a classifier call (counted as a request) or a `decide` handler (code). Refine retries with the check's errors and stops at `maxAttempts`, which counts the first attempt.
+- **Errors.** Every failure is a `ChainError` with a code (`invalid-plan`, `missing-handler`, `aborted`, `model-failed`, `no-route`, `exhausted`), the step id, and the original error as `cause`. An invalid plan is rejected before any request.
+
+`lib/prompting/async-chain.test.ts` (12 tests) uses Vitest fake timers to check that parallel branches overlap, that a failure cancels siblings, and that cancellation stops a run. The in-browser reference tests cover the synchronous parts only, because the course test runner is synchronous; the lesson says so.
 
 ## Architecture
 
@@ -62,7 +80,7 @@ TypeScript. Character counts are Unicode code points, not tokens.
   - `TechniquesLab` (tabs and the six reducers) and `TechniquesExplorers`.
   - `ui.tsx`: the shared preview, issue list, segmented choice, item controls and the `useFocusAfterChange` hook.
 - `components/implement/prompting-techniques/`: the Implement lab, using `GuidedLesson`, which gains an optional `runner` slot. The client wrappers bind the registry's tests and runners.
-- `lib/prompting-course/techniques-registry.ts`: reference tests for all ten lessons, and four runners.
+- `lib/prompting-course/techniques-registry.ts`: reference tests for all fourteen lessons, and seven runners.
 
 ### Data flow (shot comparison)
 
@@ -83,7 +101,9 @@ TypeScript. Character counts are Unicode code points, not tokens.
 
 None added.
 
-## Verification (local production builds)
+## Verification at Checkpoint 1 (local production builds)
+
+The Checkpoint 3 and closure results are in the section after the JavaScript measurements.
 
 | Check | Result |
 | --- | --- |
@@ -115,7 +135,7 @@ These browser checks used headless Chrome over CDP against `next start` on the f
 
 Not performed: screen readers, Safari and Firefox, touch devices, Lighthouse.
 
-## JavaScript measurements
+## JavaScript measurements at Checkpoint 1
 
 Same method as the Milestone 01 investigation. `main` (`d6b6741`, `git archive`) and this branch were built with `npm run build` from identical Next.js, config, lockfile and `node_modules`, and served with `next start`. Chrome loaded each route at 1440 × 900 with the cache disabled; values are decoded KB summed after 2.5 s. Two full runs loaded identical files and sizes. **Route JS** is measured with RSC prefetch requests blocked, which isolates the route's own JavaScript and its lazy chunks from background prefetching of linked routes. **Own entry** comes from each page's client reference manifest.
 
@@ -164,15 +184,23 @@ Same method as the Milestone 01 investigation. `main` (`d6b6741`, `git archive`)
   - Route JS is 475.0 KB (Learn; the figures are Server Components), 531.0 KB (Experiment) and 515.7 KB (Implement).
   - With tab prefetching, each page loads 596.5 KB (+37.3 KB gzip over the shell).
 
+## Verification after Checkpoints 3 and 4
+
+- **Checkpoint 3 (before PR #14):**
+  - Tests: 2,063 in 111 files; typecheck, lint, snippets, build and `git diff --check` passed.
+  - Browser: the 8 G and H parts were loaded at 3 widths with no overflow or console errors, and every interaction was exercised. A full regression over 35 routes at 3 widths was clean. The layout checker found 0 problems.
+  - JavaScript: route JS was 475.0 KB for Learn, 564.7 KB for Experiment (G and H on demand; 595.8 KB if loaded eagerly) and 516.9 KB for Implement. All 32 other routes were unchanged.
+- **Closure (Checkpoint 4):** see `docs/model-integration-architecture.md`, "Milestone closure", for the results on this branch.
+
 ## Known limitations
 
 - Techniques are compared as prompts, never as measured model outputs. Accuracy comparisons need model calls and belong to the Evaluations module.
 - The injection highlighter is a short pattern list, and the SQL validator is a teaching check; neither is a defence.
-- Multi-call workflows are described, not executed.
+- Explorer H describes workflows; the Implement executor runs them only against a scripted mock model.
 - Character counts are code points; composed emoji count as several.
 - Learn and lab pages of Modules 04–08 still prefetch extra JavaScript for their tabs (the accepted trade-off from Milestone 01).
 
-## Next steps (recommended)
+## Next steps
 
-1. Review, then commit and open a pull request. Resolve the docs-only conflict with PR #13, whichever merges second.
-2. Next module (after approval): Context Engineering or Structured Outputs. Real model integration stays a separately approved milestone.
+1. Decide on PR #13 (still open; its docs now conflict with `main`).
+2. Model integration: proposed in `docs/model-integration-architecture.md`, awaiting approval.
