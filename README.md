@@ -47,6 +47,11 @@ planned topics are listed as upcoming.
 | 02 | Messages and Roles | 12 sections | Message Builder | 6 lessons |
 | 03 | Prompting Techniques | 31 sections | 8 explorers | 14 lessons |
 
+Prompt Engineering also has an unnumbered workspace, the **Prompt Studio** (`/playground/prompt-studio`):
+build a provider-neutral model request, check it against the model capability registry and the server
+limits, and inspect the exact request JSON. It does not call a model yet. See
+`docs/phase-02-prompt-studio-report.md`.
+
 No model is called: the builders construct prompts and message lists deterministically in the browser, and
 no responses, token counts, costs or latencies are shown.
 

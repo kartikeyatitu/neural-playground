@@ -1,6 +1,7 @@
+import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { getLesson } from "./lessons";
-import { getCurriculumGroup, getCurriculumGroups, getModule, isHrefAvailable, moduleHref, moduleNumberLabel, requireModule } from "./module-registry";
+import { findWorkspace, getCurriculumGroup, getCurriculumGroups, getModule, isHrefAvailable, moduleHref, moduleNumberLabel, requireModule } from "./module-registry";
 import { CURRICULUM_GROUPS, CURRICULUM_GROUP_IDS, MODULE_IDS, learningModules } from "./modules";
 
 describe("curriculum groups", () => {
@@ -85,5 +86,29 @@ describe("curriculum groups", () => {
     expect(requireModule("prompt-fundamentals").prerequisites).toEqual(["llm-inference"]);
     expect(requireModule("messages-and-roles").prerequisites).toEqual(["prompt-fundamentals"]);
     expect(requireModule("prompting-techniques").prerequisites).toEqual(["messages-and-roles"]);
+  });
+});
+
+describe("curriculum workspaces", () => {
+  it("lists Prompt Studio as the only workspace, unnumbered, in Prompt Engineering", () => {
+    const all = CURRICULUM_GROUP_IDS.flatMap((id) => CURRICULUM_GROUPS[id].workspaces.map((w) => [id, w.title, w.href]));
+    expect(all).toEqual([["prompt-engineering", "Prompt Studio", "/playground/prompt-studio"]]);
+    expect(getCurriculumGroup("prompt-engineering").total).toBe(12);
+  });
+
+  it("never treats a workspace as a module, and every workspace href is a built route", () => {
+    for (const id of CURRICULUM_GROUP_IDS) {
+      for (const workspace of CURRICULUM_GROUPS[id].workspaces) {
+        expect(getModule(workspace.href.split("/").pop() ?? ""), workspace.title).toBeUndefined();
+        expect(existsSync(`app/(workspace)${workspace.href}/page.tsx`), workspace.href).toBe(true);
+      }
+    }
+  });
+
+  it("finds the workspace for its own path and paths below it, and nothing else", () => {
+    expect(findWorkspace("/playground/prompt-studio")?.title).toBe("Prompt Studio");
+    expect(findWorkspace("/playground/prompt-studio/x")?.title).toBe("Prompt Studio");
+    expect(findWorkspace("/playground/prompt-studio-other")).toBeUndefined();
+    expect(findWorkspace("/learn/prompting-techniques")).toBeUndefined();
   });
 });

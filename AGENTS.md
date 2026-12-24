@@ -12,6 +12,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 - `content/modules.ts` is the single source of truth for curriculum groups and modules. Planned topics are
   strings in a group's `upcoming` list, never routable `ModuleId`s.
+- Shared tools such as the Prompt Studio are a group's `workspaces`: unnumbered, linked from the sidebar and
+  the Learning Hub, never `ModuleId`s. Each workspace href must be a built route (tested).
 - Pure logic lives in `lib/` with Vitest tests; `lib/` never imports from `components/`. Interaction state
   is a pure reducer with a derived view.
 - Code shown on Implement pages comes from `// #region` blocks via `npm run snippets`; never paste code

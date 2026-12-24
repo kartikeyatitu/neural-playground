@@ -38,6 +38,16 @@ export default function LearnPage() {
             <p className="max-w-3xl text-sm text-muted sm:text-base">{group.summary}</p>
           </div>
 
+          {group.workspaces.length > 0 && (
+            <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label={`${group.title} workspaces`}>
+              {group.workspaces.map((workspace) => (
+                <li key={workspace.href} className="flex">
+                  <ModuleCard eyebrow="Workspace" title={workspace.title} description={workspace.summary} href={workspace.href} prefetch={false} />
+                </li>
+              ))}
+            </ul>
+          )}
+
           {group.modules.length > 0 && (
             <ol className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {group.modules.map((module) => (

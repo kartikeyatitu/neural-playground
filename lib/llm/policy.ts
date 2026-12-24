@@ -146,6 +146,16 @@ export function codePointLength(text: string): number {
  */
 export function checkPolicy(request: LlmRequest, policy: RequestPolicy, registry?: readonly ModelCapabilities[]): { readonly allowed: true } | { readonly allowed: false; readonly disabled: boolean; readonly errors: readonly LlmFieldError[] } {
   if (!policy.enabled) return { allowed: false, disabled: true, errors: [{ path: "", message: "Model execution is turned off." }] };
+  const errors = checkLimits(request, policy, registry);
+  return errors.length === 0 ? { allowed: true } : { allowed: false, disabled: false, errors };
+}
+
+/**
+ * The limit checks alone, without the kill switch: the allowlist, sizes, output tokens, effective
+ * effort and streaming. The Prompt Studio uses this for live feedback while execution is off; the
+ * server uses checkPolicy, which checks the kill switch first.
+ */
+export function checkLimits(request: LlmRequest, policy: RequestPolicy, registry?: readonly ModelCapabilities[]): LlmFieldError[] {
   const errors: LlmFieldError[] = [];
   const model = findModel(request.model, registry);
   if (!policy.allowedModels.includes(request.model) || !model) errors.push({ path: "model", message: `"${request.model}" is not an allowed model.` });
@@ -166,6 +176,6 @@ export function checkPolicy(request: LlmRequest, policy: RequestPolicy, registry
     errors.push({ path: "settings.effort", message: `${source} is not allowed here; choose ${policy.allowedEffort.join(", ")}.` });
   }
   if (request.stream && !policy.streamingEnabled) errors.push({ path: "stream", message: "Streaming is not enabled yet." });
-  return errors.length === 0 ? { allowed: true } : { allowed: false, disabled: false, errors };
+  return errors;
 }
 // #endregion

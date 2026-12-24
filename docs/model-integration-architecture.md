@@ -3,7 +3,8 @@
 **Status (24 December 2026):**
 
 - Revision 2. The architecture direction was accepted with eight amendments, and this revision incorporates them and the Figma design review.
-- **Milestone M1 is implemented** on `feature/model-integration-foundation`, uncommitted. It covers the contract, the capability registry, validation, policy and the bounded limiters, all pure `lib/llm/` code.
+- **M1 is merged** (PR #15): the contract, the capability registry, validation, policy and the bounded limiters, all pure `lib/llm/` code. Two review findings from PR #15 are fixed on `feature/prompt-studio` (see C4 and the Prompting Techniques report).
+- **M2 is implemented** on `feature/prompt-studio`, awaiting independent review: the Prompt Studio frontend at `/playground/prompt-studio` (§11).
 - Nothing calls a model. No provider SDK is installed, no server route exists, and no key or environment variable is read.
 
 Branch: `feature/model-integration-foundation` (from `main` at `97e6c97`). The same branch closes
@@ -313,12 +314,12 @@ and acceptance criteria. **Implemented** marks M1 code.
 
   - **Ceilings.** `POLICY_CEILINGS` are hard upper bounds that configuration can never exceed. For example: 16,000 output tokens, 2 retries, 120 s, 4 concurrent requests per session, 10,000 tracked keys.
   - **`validatePolicy`** returns every problem: unknown models, a default outside the allowlist, unknown effort levels, values outside their ranges, and broken relationships (message limit above total, burst above rate, idle timeout above deadline, instance concurrency below session concurrency). The server must keep generation disabled when it returns anything.
-  - **`checkPolicy`** checks a parsed request:
+  - **`checkPolicy`** checks a parsed request (the kill switch, then `checkLimits`, which the Studio also uses for live feedback while execution is off):
     1. kill switch first, so a disabled deployment reveals nothing else;
     2. the allowlist;
     3. messages and characters, counted as code points by `codePointLength` without allocating;
     4. output tokens against `min(policy, model)`;
-    5. allowed effort;
+    5. allowed **effective** effort: the requested level, or the model's default when omitted (`effectiveEffort`). Review fix: an omitted effort can no longer select a default level the policy withholds;
     6. streaming.
   - **`limiterConfigs`** derives both limiter configurations from the policy. The concurrency lease lasts the deadline plus 5 s, so only crashed requests ever have their leases expire.
 - **Worst case per request** with the defaults on Haiku 5.5 is about $0.003, from `worstCaseCostUsd`:
@@ -456,8 +457,8 @@ and acceptance criteria. **Implemented** marks M1 code.
 
 | # | Milestone | Delivers | Calls a model | Dependency | Gate before starting |
 | --- | --- | --- | --- | --- | --- |
-| M1 | Contract and limits | C1–C4, C6 as pure `lib/llm/` modules with tests | No | None | Done; awaiting review |
-| M2 | Prompt Studio frontend | C11 and C10's interface; the route, sidebar entry and handoff; all Figma states with no network | No | None | M1 review; Figma reconciliation (§5) |
+| M1 | Contract and limits | C1–C4, C6 as pure `lib/llm/` modules with tests | No | None | Merged (PR #15); review fixes on `feature/prompt-studio` |
+| M2 | Prompt Studio frontend | C11; the route, sidebar entry and Learning Hub card; all no-network Figma states | No | None | Implemented on `feature/prompt-studio`; awaiting independent review. The draft handoff from Experiments moves to M6 |
 | M3 | Secure server skeleton | C5, C8, C9 with a test-double provider in development and test only (refused when `NODE_ENV` is production) | No | None | M2 review |
 | M4 | Anthropic adapter, non-streaming | C7 `generate`, wiring, the manual smoke test | Yes, after the gate | `@anthropic-ai/sdk` | Dependency approval; §8 checklist verified |
 | M5 | Streaming and cancellation | C7 `stream`, SSE, idle timeout, end-to-end cancel | Yes | None | M4 review |
@@ -513,3 +514,65 @@ Verification of the closure, on this branch:
 - **Checks:** typecheck, lint, snippets, build and `git diff --check` all passed.
 - **Browser:** all 14 lessons pass their tests and the 3 new runners return the expected rows; no overflow or console errors at 1440, 834 and 390 px; the layout checker found 0 problems.
 - **JavaScript:** Implement route JS 516.9 → 533.1 KB and Experiment 564.7 → 566.8 KB; with prefetch, 631.9 → 650.3 KB. The other 32 routes are unchanged.
+
+## 11. M2: Prompt Studio frontend (implemented, `feature/prompt-studio`)
+
+**Files.**
+
+| Area | Files |
+| --- | --- |
+| Route | `app/(workspace)/playground/prompt-studio/page.tsx` (static shell with metadata, breadcrumb and a "no model is called yet" note) |
+| State | `lib/studio/studio-state.ts` (pure reducer, request builder, run evaluation, derived view), `lib/studio/studio-state.test.ts` |
+| Example | `content/prompt-engineering/studio-presets.ts` (the PostgreSQL example from the design) |
+| Components | `components/studio/`: `PromptStudio`, `MessageEditor`, `ModelSettings`, `ResponsePanel`, `RequestInspector`, `ui` (panel, accessible tabs, detail rows, 40 px controls) |
+| Navigation | `content/modules.ts` gains `workspaces` per curriculum group. The sidebar lists Prompt Studio unnumbered above "01 Prompt Fundamentals"; the Learning Hub shows a Workspace card; the header shows "Prompt Studio" |
+
+**Behaviour.**
+
+- **Layouts.**
+  - Desktop has three panels (Messages, Response, Model settings) with the inspector below.
+  - Tablet has two columns, with Model settings in a native modal `<dialog>` drawer. Escape closes it, and focus returns to the button.
+  - Mobile has Messages, Output and Settings tabs, built to the ARIA tabs pattern (arrow keys, Home and End). Running switches to Output.
+- **Messages.**
+  - The SYSTEM card maps to the request's `system` field and can be removed and re-added.
+  - User and Assistant cards have a role select, Move ↑/↓ and Remove. Focus stays on the moved control, or goes to a neighbour after removal, with polite announcements.
+  - "+ Add message" alternates roles, and Reset restores the example.
+- **Model settings,** all from the registry and the policy:
+  - Provider: Anthropic, read-only.
+  - Model: the allowlist, showing tier and verification date.
+  - Effort: "Model default (medium)" plus the levels both the model and the policy allow.
+  - Maximum output tokens, bounded at 2,048.
+  - Temperature: disabled, with the reason ("does not accept temperature, top P or top K, so they are never sent").
+  - Streaming: off ("Available in a later milestone").
+- **Run.** It applies `parseLlmRequest`, then `checkLimits`, then `checkPolicy`: the order the server will use. The outcome is either **Needs changes** (field errors, listed and marked inline with `aria-invalid`) or **Not sent** (the design's access-blocked state: "Model execution is not available yet", without naming the endpoint). Nothing leaves the page.
+- **Stale output.** The outcome is kept, and labelled "The draft changed after this check" once the request differs.
+- **Inspector.**
+  - Request JSON is the exact provider-neutral body, with no headers or credentials, and can be copied.
+  - Response JSON is an empty state: "No model has been called".
+  - Execution details shows status, model, effective effort and input characters (code points, against the limit). Tokens and latency are "—", with who will report them.
+
+**Differences from the Figma file** (architecture decisions; recommended updates to the design):
+
+| Figma | Implemented | Why |
+| --- | --- | --- |
+| Provider "OpenAI (proposed)" | Anthropic (read-only) | Amendment 4 |
+| Temperature 0.2 and `"temperature"` in the request preview | Temperature field disabled with the registry's reason; never in the request | No registry model accepts sampling parameters |
+| No effort control | Effort select | Both models support effort; the policy allows low, medium and high |
+| SYSTEM card has Move ↑/↓ | Remove only | The contract's `system` is a separate field, not a position in `messages` |
+| Illustrative streaming and completed outputs | Not run, Needs changes and Not sent only | No model is called in M2; no example output is shown in the product |
+| Request preview labelled "illustrative model settings" | Labelled "not sent · no headers or credentials" | The preview is the real request body |
+
+**Verification (production build, headless Chrome):**
+
+- **Pages:** 108 page loads (36 routes at 1440, 834 and 390 px) with no overflow and no console errors, and the Studio link in every sidebar.
+  - All 36 internal links return 200.
+  - `/playground`, `/playground/unknown`, `/playground/Prompt-Studio` and `/api/llm/generate` return 404.
+- **Studio interactions:** run, invalid edit, stale label, limit message, reset, add with focus, keyboard move with focus and announcement, system removal with focus, inspector tabs with arrow keys, Home and End, model change, the tablet drawer (modal, focus inside, Escape, focus returned) and the mobile tabs.
+- **Accessibility:** no touch target under 40 px. Every Tab stop shows a visible focus ring (19 stops on desktop, 33 on mobile). The layout checker reports 0 problems at three widths. Reduced motion: 0 animated elements.
+- **Not tested:** screen readers, Safari, Firefox and touch devices.
+
+**JavaScript** (full table in `docs/phase-02-prompt-studio-report.md`):
+
+- Every existing route is within +0.3 KB of `main` (gzip +0.14 KB) in both route JS and prefetch-inclusive totals.
+- The Studio route loads 498.5 KB of route JS, or 512.4 KB including prefetch.
+- Workspace links use `prefetch={false}`. Without it, every page prefetched the Studio's client code (+37.4 KB).

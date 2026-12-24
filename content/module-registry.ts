@@ -182,3 +182,5 @@ const pad2 = (n: number) => String(n).padStart(2, "0");
 export function moduleNumberLabel(learningModule: Pick<LearningModule, "group" | "groupOrder">): string {
   return `Module ${pad2(learningModule.groupOrder)} of ${pad2(getCurriculumGroup(learningModule.group).total)}`;
 }
+
+export { findWorkspace } from "./workspaces";

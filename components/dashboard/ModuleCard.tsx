@@ -10,6 +10,8 @@ interface ModuleCardProps {
   eyebrow?: string;
   /** Decorative glyph, already coloured by the caller. */
   icon?: ReactNode;
+  /** Set false for links to heavy routes (such as the Prompt Studio) so they are not prefetched. */
+  prefetch?: false;
 }
 
 /**
@@ -18,7 +20,7 @@ interface ModuleCardProps {
  * (so its accessible name is short), and a pseudo-element extends its click area
  * over the whole card.
  */
-export function ModuleCard({ title, description, href, eyebrow, icon }: ModuleCardProps) {
+export function ModuleCard({ title, description, href, eyebrow, icon, prefetch }: ModuleCardProps) {
   return (
     <article
       className={`relative flex w-full flex-col gap-3 rounded-2xl bg-surface p-5 ${
@@ -36,7 +38,7 @@ export function ModuleCard({ title, description, href, eyebrow, icon }: ModuleCa
       <div className="flex flex-col gap-1">
         <h3 className="text-lg leading-snug font-semibold text-fg">
           {href ? (
-            <Link href={href} className="after:absolute after:inset-0 focus-visible:outline-none">
+            <Link href={href} {...(prefetch === false ? { prefetch: false } : {})} className="after:absolute after:inset-0 focus-visible:outline-none">
               {title}
             </Link>
           ) : (
