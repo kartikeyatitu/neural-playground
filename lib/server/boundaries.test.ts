@@ -37,10 +37,11 @@ describe("server-only boundaries", () => {
     expect(readFileSync("lib/server/runtime.ts", "utf8")).toMatch(/provider: null,/);
   });
 
-  it("exposes no NEXT_PUBLIC_ variable and imports no provider SDK", () => {
+  it("exposes no NEXT_PUBLIC_ variable, and imports a provider SDK only in lib/server/llm/providers", () => {
     const all = [...server, ...app, ...clientSide];
     expect(all.filter((s) => /NEXT_PUBLIC_/.test(s.text)).map((s) => s.file)).toEqual([]);
-    expect(all.filter((s) => /from "(@anthropic-ai|openai|@google\/genai)/.test(s.text)).map((s) => s.file)).toEqual([]);
+    const sdkImporters = all.filter((s) => /from "(@anthropic-ai|openai|@google\/genai)/.test(s.text)).map((s) => s.file);
+    expect(sdkImporters.filter((file) => !file.startsWith("lib/server/llm/providers/"))).toEqual([]);
   });
 
   it("keeps the generate route's platform limit equal to the one the request deadline is bounded by", () => {
