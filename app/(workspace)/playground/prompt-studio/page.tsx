@@ -5,12 +5,13 @@ import { PromptStudio } from "@/components/studio/PromptStudio";
 
 export const metadata: Metadata = {
   title: "Prompt Studio",
-  description: "Build a provider-neutral model request, check it against the model's capabilities and the server limits, and inspect it.",
+  description: "Build a provider-neutral model request, check it against the model's capabilities and the server limits, run it when model execution is available, and inspect it.",
 };
 
 /**
  * /playground/prompt-studio: an unnumbered workspace within Prompt Engineering. The page shell is
- * static; the Studio is a client island. No model is called in this milestone.
+ * static, so its text holds for every deployment; the Studio (a client island) asks the server at
+ * runtime whether model execution is available and shows that state.
  */
 export default function PromptStudioPage() {
   return (
@@ -30,12 +31,12 @@ export default function PromptStudioPage() {
           </ol>
         </nav>
         <h1 className="text-3xl font-semibold tracking-tight text-fg sm:text-4xl">Prompt Studio</h1>
-        <p className="max-w-3xl text-sm text-muted sm:text-base">Build a request, check it against the model&apos;s capabilities and the server limits, and inspect it.</p>
+        <p className="max-w-3xl text-sm text-muted sm:text-base">Build a request, check it against the model&apos;s capabilities and the server limits, run it when execution is available, and inspect it.</p>
       </header>
       <Callout
         tone="note"
-        title="No model is called yet"
-        text="This first version builds and validates the provider-neutral request in your browser with the same checks the server will use. Sending it to a model arrives in a later milestone, behind sign-in and spending limits. Nothing you type leaves this page."
+        title="When a model is called"
+        text="Run first checks the request in your browser with the same rules the server uses. It is sent to a model only when this deployment has model execution turned on and you have signed in with an access code; the status in the Response panel says which applies. Otherwise nothing you type leaves this page."
       />
       <PromptStudio />
     </div>

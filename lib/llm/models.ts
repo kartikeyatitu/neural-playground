@@ -3,9 +3,11 @@
  * Studio's settings panel all read this, so a setting a model does not support is never shown, never
  * sent, and rejected if a client sends it anyway.
  *
- * Every value was checked against Anthropic's official documentation on 2026-12-24 (sources listed per
- * model). Prices are list prices recorded for the worst-case cost calculation in the docs; they are
- * not shown as measured costs, and they must be re-verified before live execution is enabled.
+ * Every value was checked against Anthropic's official documentation on 2026-12-24 and re-verified on
+ * 2026-12-25 for M4 (sources listed per model): both models are current, with a 1M-token context,
+ * 128K output, effort low to max (default medium) and no sampling parameters under API version
+ * 2026-10-21. Prices are list prices recorded for the worst-case cost calculation in the docs; they
+ * are not shown as measured costs, and they must be re-verified before live execution is enabled.
  */
 import { EFFORT_LEVELS, type EffortLevel } from "./contract";
 
@@ -37,7 +39,7 @@ export interface ModelCapabilities {
 }
 
 const DOCS = "https://platform.claude.com/docs/en";
-const VERIFIED_ON = "2026-12-24";
+const VERIFIED_ON = "2026-12-25";
 // Under API version 2026-10-21, temperature, top_p and top_k "return a 400 error on every model".
 const NO_SAMPLING: readonly SamplingParameter[] = [];
 
@@ -58,7 +60,7 @@ export const MODEL_REGISTRY: readonly ModelCapabilities[] = [
       { upToPromptTokens: 100_000, inputPerMTok: 0.1, outputPerMTok: 0.5 },
       { upToPromptTokens: null, inputPerMTok: 0.5, outputPerMTok: 2.5 },
     ],
-    verified: { on: VERIFIED_ON, sources: [`${DOCS}/about-claude/models/overview`, `${DOCS}/about-claude/pricing`, `${DOCS}/build-with-claude/effort`, `${DOCS}/models/haiku-5-5/overview`, `${DOCS}/api/versioning`] },
+    verified: { on: VERIFIED_ON, sources: [`${DOCS}/about-claude/models/overview`, `${DOCS}/about-claude/pricing`, `${DOCS}/build-with-claude/effort`, `${DOCS}/models/haiku-5-5/overview`, `${DOCS}/build-with-claude/thinking`, `${DOCS}/api/messages/create`, `${DOCS}/api/versioning`] },
   },
   {
     id: "claude-sonnet-5-6",
@@ -73,7 +75,7 @@ export const MODEL_REGISTRY: readonly ModelCapabilities[] = [
     assistantPrefill: false,
     streaming: true,
     listPrice: [{ upToPromptTokens: null, inputPerMTok: 2, outputPerMTok: 10 }],
-    verified: { on: VERIFIED_ON, sources: [`${DOCS}/about-claude/models/overview`, `${DOCS}/about-claude/pricing`, `${DOCS}/build-with-claude/effort`, `${DOCS}/models/sonnet-5-6/overview`, `${DOCS}/api/versioning`] },
+    verified: { on: VERIFIED_ON, sources: [`${DOCS}/about-claude/models/overview`, `${DOCS}/about-claude/pricing`, `${DOCS}/build-with-claude/effort`, `${DOCS}/models/sonnet-5-6/overview`, `${DOCS}/build-with-claude/thinking`, `${DOCS}/api/messages/create`, `${DOCS}/api/versioning`] },
   },
 ];
 // #endregion

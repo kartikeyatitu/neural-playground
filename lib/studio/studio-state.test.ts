@@ -75,44 +75,77 @@ describe("Prompt Studio reducer", () => {
   });
 });
 
-describe("Prompt Studio runs (no network in this milestone)", () => {
-  it("blocks a valid request because model execution is off, and produces no response", () => {
+describe("Prompt Studio runs", () => {
+  const signedIn = () => apply(start(), { type: "execution", status: { executionAvailable: true, signedIn: true } });
+  const response = { model: "claude-haiku-5-5", text: "SELECT 1;", stopReason: "end" as const, usage: { inputTokens: 31, outputTokens: 18, cacheReadInputTokens: null, cacheWriteInputTokens: null }, timing: { totalMs: 840, timeToFirstTokenMs: null }, providerRequestId: "req_1" };
+
+  it("blocks a valid request when execution is unavailable, and produces no response", () => {
     const s = apply(start(), { type: "run", policy: DEFAULT_POLICY });
     expect(s.lastRun?.outcome).toEqual({ kind: "blocked", reason: "Model execution is not available yet." });
+    expect(s.lastRun?.sent).toBe(false);
     expect(s.announcement).toBe("Not sent. Model execution is not available yet.");
-    expect(Object.keys(s.lastRun ?? {})).toEqual(["outcome", "requestJson"]);
+    expect(Object.keys(s.lastRun ?? {}).sort()).toEqual(["id", "outcome", "requestJson", "sent"]);
   });
 
   it("sends only when the server says execution is available and the browser is signed in", () => {
     expect(planRun(start(), DEFAULT_POLICY)).toEqual({ kind: "local", outcome: { kind: "blocked", reason: "Model execution is not available yet." } });
     const available = apply(start(), { type: "execution", status: { executionAvailable: true, signedIn: false } });
     expect(planRun(available, DEFAULT_POLICY)).toEqual({ kind: "local", outcome: { kind: "access-required", message: "Sign in with an access code to run prompts." } });
-    const signedIn = apply(start(), { type: "execution", status: { executionAvailable: true, signedIn: true } });
-    expect(planRun(signedIn, DEFAULT_POLICY)).toEqual({ kind: "send", body: buildStudioRequest(signedIn) });
+    expect(planRun(signedIn(), DEFAULT_POLICY)).toEqual({ kind: "send", body: buildStudioRequest(signedIn()) });
   });
 
   it("reports validation and limit errors before anything else", () => {
-    const signedIn = apply(start(), { type: "execution", status: { executionAvailable: true, signedIn: true } });
-    const blank = apply(signedIn, { type: "edit", id: "m1", content: " " }, { type: "run", policy: DEFAULT_POLICY });
+    const blank = apply(signedIn(), { type: "edit", id: "m1", content: " " }, { type: "run", policy: DEFAULT_POLICY });
     expect(blank.lastRun?.outcome).toEqual({ kind: "invalid", errors: [{ path: "messages[0].content", message: "is empty." }] });
-    expect(planRun(apply(signedIn, { type: "maxOutputTokens", value: "4096" }), DEFAULT_POLICY)).toEqual({ kind: "local", outcome: { kind: "invalid", errors: [{ path: "settings.maxOutputTokens", message: "maxOutputTokens can be at most 2048." }] } });
-    expect(planRun(apply(signedIn, { type: "add" }), DEFAULT_POLICY).kind).toBe("local");
+    expect(planRun(apply(signedIn(), { type: "maxOutputTokens", value: "4096" }), DEFAULT_POLICY)).toEqual({ kind: "local", outcome: { kind: "invalid", errors: [{ path: "settings.maxOutputTokens", message: "maxOutputTokens can be at most 2048." }] } });
+    expect(planRun(apply(signedIn(), { type: "add" }), DEFAULT_POLICY).kind).toBe("local");
   });
 
-  it("tracks one in-flight run and records the server's outcome", () => {
-    const signedIn = apply(start(), { type: "execution", status: { executionAvailable: true, signedIn: true } });
-    const sending = apply(signedIn, { type: "run", policy: DEFAULT_POLICY });
-    expect(sending.lastRun?.outcome).toEqual({ kind: "submitting" });
+  it("generates one run at a time: a second Run while generating is ignored", () => {
+    const sending = apply(signedIn(), { type: "run", policy: DEFAULT_POLICY });
+    expect(sending.lastRun).toMatchObject({ id: 1, outcome: { kind: "generating" }, sent: true });
+    expect(sending.announcement).toBe("Generating. The request was sent.");
     expect(apply(sending, { type: "run", policy: DEFAULT_POLICY })).toBe(sending);
-    const limited = apply(sending, { type: "remote", outcome: { kind: "rate-limited", message: "Slow down.", retryAfterSeconds: 6 } });
-    expect(limited.lastRun?.outcome).toMatchObject({ kind: "rate-limited", retryAfterSeconds: 6 });
-    expect(limited.announcement).toBe("Rate limited. Try again in 6 seconds.");
-    expect(apply(limited, { type: "remote", outcome: { kind: "cancelled" } })).toBe(limited);
+  });
+
+  it("attaches an answer only to the run that sent it", () => {
+    const sending = apply(signedIn(), { type: "run", policy: DEFAULT_POLICY });
+    expect(apply(sending, { type: "remote", runId: 99, outcome: { kind: "completed", response, clientMs: 900 } })).toBe(sending);
+    const done = apply(sending, { type: "remote", runId: 1, outcome: { kind: "completed", response, clientMs: 900 } });
+    expect(done.lastRun?.outcome).toEqual({ kind: "completed", response, clientMs: 900 });
+    // A late duplicate for a run that already finished is ignored.
+    expect(apply(done, { type: "remote", runId: 1, outcome: { kind: "cancelled" } })).toBe(done);
+    // After a reset, run ids keep counting, so an answer from before the reset can never match.
+    const reset = apply(sending, { type: "reset", defaultModel: "claude-haiku-5-5" });
+    expect(reset.nextRunId).toBe(2);
+  });
+
+  it("keeps the exact submitted request when the draft is edited during generation", () => {
+    const sending = apply(signedIn(), { type: "run", policy: DEFAULT_POLICY });
+    const submitted = sending.lastRun?.requestJson;
+    const edited = apply(sending, { type: "edit", id: "m1", content: "A different question" }, { type: "remote", runId: 1, outcome: { kind: "completed", response, clientMs: 900 } });
+    expect(edited.lastRun?.requestJson).toBe(submitted);
+    const view = deriveStudioView(edited, DEFAULT_POLICY);
+    expect(view).toMatchObject({ status: "completed", stale: true, submittedJson: submitted });
+    expect(view.requestJson).not.toBe(submitted);
+  });
+
+  it("records every server outcome with a precise announcement", () => {
+    const sending = apply(signedIn(), { type: "run", policy: DEFAULT_POLICY });
+    const cases: [Parameters<typeof studioReducer>[1], string][] = [
+      [{ type: "remote", runId: 1, outcome: { kind: "rate-limited", message: "Slow down.", retryAfterSeconds: 6, source: "application" } }, "Rate limited. Try again in 6 seconds."],
+      [{ type: "remote", runId: 1, outcome: { kind: "rate-limited", message: "Busy.", retryAfterSeconds: null, source: "provider" } }, "Rate limited by the model provider. Try again shortly."],
+      [{ type: "remote", runId: 1, outcome: { kind: "timed-out", message: "The model did not answer in time." } }, "Timed out. The model did not answer in time."],
+      [{ type: "remote", runId: 1, outcome: { kind: "provider-unavailable", message: "The model service is overloaded.", retryable: true } }, "Provider unavailable. The model service is overloaded."],
+      [{ type: "remote", runId: 1, outcome: { kind: "cancelled" } }, "The request was cancelled."],
+      [{ type: "remote", runId: 1, outcome: { kind: "completed", response, clientMs: 900 } }, "The response arrived."],
+    ];
+    for (const [action, announcement] of cases) expect(apply(sending, action).announcement).toBe(announcement);
   });
 
   it("drops the signed-in state when the server says access is required", () => {
-    const signedIn = apply(start(), { type: "execution", status: { executionAvailable: true, signedIn: true } }, { type: "run", policy: DEFAULT_POLICY });
-    const expired = apply(signedIn, { type: "remote", outcome: { kind: "access-required", message: "Sign in." } });
+    const sending = apply(signedIn(), { type: "run", policy: DEFAULT_POLICY });
+    const expired = apply(sending, { type: "remote", runId: 1, outcome: { kind: "access-required", message: "Sign in." } });
     expect(expired.execution).toEqual({ executionAvailable: true, signedIn: false });
   });
 });
@@ -125,6 +158,12 @@ describe("Prompt Studio view", () => {
     expect(view.effectiveEffort).toBe("medium");
     expect(view.maxOutputCap).toBe(2048);
     expect(view.controls.filter((c) => !c.available).map((c) => c.setting)).toEqual(["temperature", "topP", "topK"]);
+  });
+
+  it("says before any run whether a run can execute, needs a sign-in, or cannot execute here", () => {
+    expect(deriveStudioView(start(), DEFAULT_POLICY).status).toBe("execution-unavailable");
+    expect(deriveStudioView(apply(start(), { type: "execution", status: { executionAvailable: true, signedIn: false } }), DEFAULT_POLICY).status).toBe("access-required");
+    expect(deriveStudioView(apply(start(), { type: "execution", status: { executionAvailable: true, signedIn: true } }), DEFAULT_POLICY)).toMatchObject({ status: "ready", submittedJson: null });
   });
 
   it("shows no errors before the first run, and marks the outcome stale once the draft changes", () => {

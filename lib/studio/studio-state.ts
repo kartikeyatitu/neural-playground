@@ -1,12 +1,12 @@
 /**
  * Prompt Studio state: a pure reducer and a derived view, no React. The draft is what the learner
  * edits; the request is derived from it every render and validated with the same functions the
- * server will use (parseLlmRequest, checkLimits, checkPolicy). This milestone has no network: a run
- * validates the request and records why it could not be sent. No response, token count or latency is
- * ever produced here.
+ * server uses (parseLlmRequest, checkLimits). A run either ends locally (invalid, not sent) or sends
+ * the request and waits for the server's outcome; responses, token counts and latency only ever come
+ * from the server's answer, never from here.
  */
 import { STUDIO_EXAMPLE } from "../../content/prompt-engineering/studio-presets";
-import type { EffortLevel, LlmFieldError, LlmRole } from "../llm/contract";
+import type { EffortLevel, LlmFieldError, LlmRole, LlmStopReason } from "../llm/contract";
 import { findModel, settingControls, type ModelCapabilities, type SettingControl } from "../llm/models";
 import { checkLimits, codePointLength, effectiveEffort, type RequestPolicy } from "../llm/policy";
 import { parseLlmRequest } from "../llm/validate";
@@ -23,18 +23,25 @@ export interface StudioMessage {
 /**
  * The outcome of the last run. Local outcomes are decided in the browser before anything is sent
  * (invalid, blocked when execution is unavailable, access-required when not signed in); remote ones
- * come from the server (see transport.ts). "submitting" is the in-flight state.
+ * come from the server (see transport.ts). "generating" is the in-flight state.
  */
 export type RunOutcome =
   | { readonly kind: "invalid"; readonly errors: readonly LlmFieldError[] }
   | { readonly kind: "blocked"; readonly reason: string }
-  | { readonly kind: "submitting" }
+  | { readonly kind: "generating" }
   | RemoteOutcome;
 
 export interface StudioRun {
+  /** Identifies the run, so a late answer can never be attached to a newer one. */
+  readonly id: number;
   readonly outcome: RunOutcome;
-  /** The exact request JSON the run evaluated, so the view can tell when the draft has changed since. */
+  /**
+   * The exact request the run evaluated (and, when `sent`, the exact body sent), formatted. It is a
+   * snapshot: editing the draft afterwards never changes what this run's response belongs to.
+   */
   readonly requestJson: string;
+  /** Whether the request left the browser. */
+  readonly sent: boolean;
 }
 
 export interface StudioState {
@@ -48,6 +55,8 @@ export interface StudioState {
   /** Kept as typed text and parsed when the request is built, so bad input is reported, not lost. */
   readonly maxOutputTokens: string;
   readonly lastRun: StudioRun | null;
+  /** The id the next run will get. */
+  readonly nextRunId: number;
   /** What the server said about execution; unavailable until it says otherwise. */
   readonly execution: ExecutionStatus;
   readonly announcement: string;
@@ -67,7 +76,7 @@ export type StudioAction =
   | { type: "maxOutputTokens"; value: string }
   | { type: "run"; policy: RequestPolicy }
   | { type: "execution"; status: ExecutionStatus }
-  | { type: "remote"; outcome: RemoteOutcome }
+  | { type: "remote"; runId: number; outcome: RemoteOutcome }
   | { type: "reset"; defaultModel: string };
 
 export const ROLE_NAMES: Readonly<Record<LlmRole, string>> = { user: "User", assistant: "Assistant" };
@@ -83,6 +92,7 @@ export function initialStudioState(defaultModel: string): StudioState {
     effort: null,
     maxOutputTokens: STUDIO_EXAMPLE.maxOutputTokens,
     lastRun: null,
+    nextRunId: 1,
     execution: { executionAvailable: false, signedIn: false },
     announcement: "",
   };
@@ -107,6 +117,9 @@ export function buildStudioRequest(state: StudioState): Record<string, unknown> 
 
 export type RunPlan = { readonly kind: "local"; readonly outcome: RunOutcome } | { readonly kind: "send"; readonly body: Record<string, unknown> };
 
+/** How requests are shown and snapshotted: formatted JSON, the same in the inspector and the run. */
+export const formatRequest = (request: Record<string, unknown>) => JSON.stringify(request, null, 2);
+
 /**
  * What Run should do. Validation and limits are checked in the browser first (instant feedback; the
  * server checks again and is the authority). Nothing is sent unless the server has said execution is
@@ -130,8 +143,8 @@ export function announceOutcome(outcome: RunOutcome): string {
       return `The request has ${outcome.errors.length} ${outcome.errors.length === 1 ? "problem" : "problems"}.`;
     case "blocked":
       return `Not sent. ${outcome.reason}`;
-    case "submitting":
-      return "Sending the request.";
+    case "generating":
+      return "Generating. The request was sent.";
     case "access-required":
       return "Access required. Sign in with an access code.";
     case "completed":
@@ -139,9 +152,13 @@ export function announceOutcome(outcome: RunOutcome): string {
     case "rejected":
       return `The server rejected the request. ${outcome.message}`;
     case "rate-limited":
-      return `Rate limited. ${outcome.retryAfterSeconds === null ? "Try again shortly." : `Try again in ${outcome.retryAfterSeconds} seconds.`}`;
+      return `Rate limited${outcome.source === "provider" ? " by the model provider" : ""}. ${outcome.retryAfterSeconds === null ? "Try again shortly." : `Try again in ${outcome.retryAfterSeconds} seconds.`}`;
     case "cancelled":
       return "The request was cancelled.";
+    case "timed-out":
+      return `Timed out. ${outcome.message}`;
+    case "provider-unavailable":
+      return `Provider unavailable. ${outcome.message}`;
     case "unavailable":
       return `Not completed. ${outcome.message}`;
   }
@@ -193,38 +210,57 @@ export function studioReducer(state: StudioState, action: StudioAction): StudioS
       return { ...state, maxOutputTokens: action.value, announcement: "" };
     case "run": {
       // A second Run while one is in flight is ignored; the button is disabled too.
-      if (state.lastRun?.outcome.kind === "submitting") return state;
+      if (state.lastRun?.outcome.kind === "generating") return state;
       const plan = planRun(state, action.policy);
-      const outcome: RunOutcome = plan.kind === "local" ? plan.outcome : { kind: "submitting" };
-      return { ...state, lastRun: { outcome, requestJson: JSON.stringify(buildStudioRequest(state)) }, announcement: announceOutcome(outcome) };
+      const outcome: RunOutcome = plan.kind === "local" ? plan.outcome : { kind: "generating" };
+      const lastRun: StudioRun = { id: state.nextRunId, outcome, requestJson: formatRequest(buildStudioRequest(state)), sent: plan.kind === "send" };
+      return { ...state, lastRun, nextRunId: state.nextRunId + 1, announcement: announceOutcome(outcome) };
     }
     case "remote":
-      // Only an in-flight run can receive a server outcome.
-      if (state.lastRun?.outcome.kind !== "submitting") return state;
+      // Only the in-flight run can receive a server outcome; an answer for any other run is dropped.
+      if (state.lastRun?.outcome.kind !== "generating" || state.lastRun.id !== action.runId) return state;
       return { ...state, lastRun: { ...state.lastRun, outcome: action.outcome }, execution: action.outcome.kind === "access-required" ? { ...state.execution, signedIn: false } : state.execution, announcement: announceOutcome(action.outcome) };
     case "execution":
       return { ...state, execution: action.status, announcement: action.status.signedIn && !state.execution.signedIn ? "Signed in." : state.announcement };
     case "reset":
-      return { ...initialStudioState(action.defaultModel), execution: state.execution, announcement: "Example request restored." };
+      // Keeps the run counter, so an answer to a run from before the reset can never match.
+      return { ...initialStudioState(action.defaultModel), nextRunId: state.nextRunId, execution: state.execution, announcement: "Example request restored." };
   }
 }
 // #endregion
 
 // #region studio-view
-export type ResponseStatus = "not-run" | RunOutcome["kind"];
+/**
+ * Before the first run the status says whether a run could execute ("ready"), needs a sign-in
+ * ("access-required") or cannot execute on this deployment ("execution-unavailable"). After a run it
+ * is that run's outcome. Validation is synchronous in the browser and on the server, so it has no
+ * separate visible state: it is part of "generating" once the request is sent.
+ */
+export type ResponseStatus = "ready" | "execution-unavailable" | RunOutcome["kind"];
 
 /** One label per status, shared by the Response panel and the request inspector. */
 export const STATUS_LABELS: Readonly<Record<ResponseStatus, string>> = {
-  "not-run": "Not run",
+  ready: "Ready",
+  "execution-unavailable": "Execution unavailable",
   invalid: "Needs changes",
   blocked: "Not sent",
-  submitting: "Submitting",
+  generating: "Generating",
   "access-required": "Access required",
   completed: "Completed",
   rejected: "Request rejected",
   "rate-limited": "Rate limited",
   cancelled: "Cancelled",
+  "timed-out": "Timed out",
+  "provider-unavailable": "Provider unavailable",
   unavailable: "Server unavailable",
+};
+
+/** Stop reasons in words, for the response metrics. */
+export const STOP_REASON_LABELS: Readonly<Record<LlmStopReason, string>> = {
+  end: "Finished (end of turn)",
+  "max-tokens": "Reached the output-token limit",
+  refusal: "Declined (refusal)",
+  other: "Other",
 };
 
 export interface StudioView {
@@ -240,13 +276,15 @@ export interface StudioView {
   readonly status: ResponseStatus;
   /** The draft changed since the last run, so the shown outcome describes an older request. */
   readonly stale: boolean;
+  /** The exact request the last run sent, or null when nothing has been sent. */
+  readonly submittedJson: string | null;
   /** Field errors of the current draft, shown after the first run (not while typing a new message). */
   readonly errors: readonly LlmFieldError[];
 }
 
 export function deriveStudioView(state: StudioState, policy: RequestPolicy): StudioView {
   const request = buildStudioRequest(state);
-  const requestJson = JSON.stringify(request, null, 2);
+  const requestJson = formatRequest(request);
   const model = findModel(state.model);
   const parsed = parseLlmRequest(request);
   const errors = parsed.ok ? checkLimits(parsed.value, policy) : parsed.errors;
@@ -259,8 +297,9 @@ export function deriveStudioView(state: StudioState, policy: RequestPolicy): Stu
     effectiveEffort: parsed.ok && model ? (effectiveEffort(parsed.value, model) ?? null) : (state.effort ?? model?.effort?.defaultLevel ?? null),
     maxOutputCap: Math.min(policy.maxOutputTokens, model?.maxOutputTokens ?? policy.maxOutputTokens),
     inputCharacters: codePointLength(state.system ?? "") + state.messages.reduce((n, m) => n + codePointLength(m.content), 0),
-    status: lastRun ? lastRun.outcome.kind : "not-run",
-    stale: lastRun !== null && lastRun.requestJson !== JSON.stringify(request),
+    status: lastRun ? lastRun.outcome.kind : !state.execution.executionAvailable ? "execution-unavailable" : state.execution.signedIn ? "ready" : "access-required",
+    stale: lastRun !== null && lastRun.requestJson !== requestJson,
+    submittedJson: lastRun?.sent ? lastRun.requestJson : null,
     errors: lastRun ? errors : [],
   };
 }

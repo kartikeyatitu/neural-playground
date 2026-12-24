@@ -49,14 +49,22 @@ describe("generate", () => {
       [json(error("forbidden", "Cross-site."), 403), "rejected"],
       [json(error("payload-too-large", "Too big."), 413), "rejected"],
       [json(error("disabled", "Not available."), 503), "unavailable"],
-      [json(error("busy", "Busy."), 503), "unavailable"],
-      [json(error("provider-unavailable", "Down."), 502), "unavailable"],
-      [json(error("timeout", "Too slow."), 504), "unavailable"],
+      [json(error("busy", "Busy."), 503), "rate-limited"],
+      [json(error("provider-rate-limited", "Provider busy."), 503, { "retry-after": "7" }), "rate-limited"],
+      [json(error("provider-unavailable", "Down."), 502), "provider-unavailable"],
+      [json(error("provider-rejected", "Refused."), 502), "provider-unavailable"],
+      [json(error("invalid-provider-response", "Odd."), 502), "provider-unavailable"],
+      [json(error("timeout", "Too slow."), 504), "timed-out"],
+      [json(error("timeout", "Upload too slow."), 408), "timed-out"],
       [json(error("cancelled", "Cancelled."), 499), "cancelled"],
+      [json(error("internal", "Oops."), 500), "unavailable"],
       [new Response("<html>gateway</html>", { status: 502 }), "unavailable"],
     ];
     for (const [r, kind] of cases) expect((await sendGenerate({}, fixed(r), signal, now)).kind, `${r.status}`).toBe(kind);
-    expect(await sendGenerate({}, fixed(json(error("rate-limited", "Slow down."), 429, { "retry-after": "6" })), signal, now)).toMatchObject({ retryAfterSeconds: 6 });
+    expect(await sendGenerate({}, fixed(json(error("rate-limited", "Slow down."), 429, { "retry-after": "6" })), signal, now)).toMatchObject({ retryAfterSeconds: 6, source: "application" });
+    // Provider throttling is told apart from the application's own limits.
+    expect(await sendGenerate({}, fixed(json(error("provider-rate-limited", "Provider busy."), 503, { "retry-after": "7" })), signal, now)).toMatchObject({ retryAfterSeconds: 7, source: "provider" });
+    expect(await sendGenerate({}, fixed(json(error("provider-unavailable", "Not here.", { retryable: false }), 502)), signal, now)).toMatchObject({ kind: "provider-unavailable", retryable: false });
     expect(await sendGenerate({}, fixed(json(error("invalid-request", "Bad.", { fields: [{ path: "model", message: "x" }, "junk"] }), 400)), signal, now)).toMatchObject({ fields: [{ path: "model", message: "x" }] });
   });
 

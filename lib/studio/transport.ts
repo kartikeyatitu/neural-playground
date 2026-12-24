@@ -13,27 +13,35 @@ export interface ExecutionStatus {
   readonly signedIn: boolean;
 }
 
-/** Outcomes of a request that left the browser (local validation outcomes live in studio-state). */
+/**
+ * Outcomes of a request that left the browser (local validation outcomes live in studio-state).
+ * Application limits and provider throttling are both "rate-limited", told apart by `source`.
+ * "provider-unavailable" is the model service failing; "unavailable" is this server not executing.
+ */
 export type RemoteOutcome =
   | { readonly kind: "completed"; readonly response: LlmResponse; readonly clientMs: number }
   | { readonly kind: "access-required"; readonly message: string }
   | { readonly kind: "rejected"; readonly message: string; readonly fields: readonly LlmFieldError[] }
-  | { readonly kind: "rate-limited"; readonly message: string; readonly retryAfterSeconds: number | null }
+  | { readonly kind: "rate-limited"; readonly message: string; readonly retryAfterSeconds: number | null; readonly source: "application" | "provider" }
   | { readonly kind: "cancelled" }
+  | { readonly kind: "timed-out"; readonly message: string }
+  | { readonly kind: "provider-unavailable"; readonly message: string; readonly retryable: boolean }
   | { readonly kind: "unavailable"; readonly message: string };
 
 const UNAVAILABLE = "Model execution is not available yet.";
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** The code, message and field errors of an API error body, or null when the body is not one. */
-function errorOf(body: unknown): { readonly code: string; readonly message: string; readonly fields: readonly LlmFieldError[] } | null {
+/** The code, message, retry advice and field errors of an API error body, or null when the body is not one. */
+function errorOf(body: unknown): { readonly code: string; readonly message: string; readonly retryable: boolean; readonly fields: readonly LlmFieldError[] } | null {
   if (!isRecord(body) || !isRecord(body.error)) return null;
-  const { code, message, fields } = body.error;
+  const { code, message, retryable, fields } = body.error;
   if (typeof code !== "string" || typeof message !== "string") return null;
   const list = Array.isArray(fields) ? fields.filter((f): f is LlmFieldError => isRecord(f) && typeof f.path === "string" && typeof f.message === "string") : [];
-  return { code, message, fields: list };
+  return { code, message, retryable: retryable === true, fields: list };
 }
+
+const PROVIDER_CODES: readonly string[] = ["provider-rejected", "provider-unavailable", "invalid-provider-response"];
 
 const STOP_REASONS: readonly LlmStopReason[] = ["end", "max-tokens", "refusal", "other"];
 const countOrNull = (v: unknown) => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null);
@@ -93,13 +101,16 @@ export async function sendGenerate(body: Record<string, unknown>, fetchFn: Fetch
   if (response) return { kind: "completed", response, clientMs: Math.round(now() - started) };
   const error = errorOf(json);
   const message = error?.message ?? "The request could not complete.";
+  const retry = Number(r.headers.get("retry-after"));
+  const retryAfterSeconds = Number.isFinite(retry) && retry > 0 ? retry : null;
   if (r.status === 401) return { kind: "access-required", message };
-  if (r.status === 429) {
-    const retry = Number(r.headers.get("retry-after"));
-    return { kind: "rate-limited", message, retryAfterSeconds: Number.isFinite(retry) && retry > 0 ? retry : null };
-  }
+  if (r.status === 429) return { kind: "rate-limited", message, retryAfterSeconds, source: "application" };
+  if (r.status === 503 && error?.code === "provider-rate-limited") return { kind: "rate-limited", message, retryAfterSeconds, source: "provider" };
+  if (r.status === 503 && error?.code === "busy") return { kind: "rate-limited", message, retryAfterSeconds, source: "application" };
   if (r.status === 503 && error?.code === "disabled") return { kind: "unavailable", message: UNAVAILABLE };
   if (r.status === 499) return { kind: "cancelled" };
+  if (error?.code === "timeout" && (r.status === 504 || r.status === 408)) return { kind: "timed-out", message };
+  if (error && PROVIDER_CODES.includes(error.code)) return { kind: "provider-unavailable", message, retryable: error.retryable };
   if (r.status >= 400 && r.status < 500) return { kind: "rejected", message, fields: error?.fields ?? [] };
   return { kind: "unavailable", message };
 }
