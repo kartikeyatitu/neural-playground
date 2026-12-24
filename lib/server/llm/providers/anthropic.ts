@@ -1,0 +1,134 @@
+import "server-only";
+
+/**
+ * The Anthropic provider adapter: the only module that calls the Anthropic SDK. It implements the
+ * provider-neutral LlmProvider interface, so the pipeline, the service and the Studio never learn
+ * anything Anthropic-specific.
+ *
+ * One non-streaming Messages API call per request: no SDK retries, the request's remaining deadline
+ * as the SDK timeout, and the request's abort signal passed through. The SDK client is configured
+ * explicitly so nothing in the environment can redirect it (base URL), authenticate it differently
+ * (auth tokens, profiles), make it log (ANTHROPIC_LOG) or export traces of prompts.
+ */
+import Anthropic, { type ClientOptions } from "@anthropic-ai/sdk";
+import { ProviderError, type LlmProvider, type ProviderCall, type ProviderFailure } from "../provider";
+import { fromAnthropicMessage, toAnthropicRequest } from "./anthropic-mapping";
+
+// #region anthropic-client
+/** The one SDK method the adapter uses, as an interface so tests can inject a network-free double. */
+export interface MessagesApi {
+  create(params: Anthropic.MessageCreateParamsNonStreaming, options: { readonly signal: AbortSignal; readonly timeout: number; readonly maxRetries: number }): PromiseLike<unknown>;
+}
+
+/** Fixed: an ANTHROPIC_BASE_URL in the environment must not be able to send the key elsewhere. */
+export const ANTHROPIC_API_URL = "https://api.anthropic.com";
+/** A backstop only: every call passes its own, shorter timeout (the request's remaining deadline). */
+const CLIENT_TIMEOUT_MS = 55_000;
+
+/**
+ * The real SDK client, created on first use by the production wiring (never at import or build time),
+ * with every option that could otherwise come from the environment set explicitly.
+ */
+export function createAnthropicMessagesApi(apiKey: string, options: { readonly fetch?: NonNullable<ClientOptions["fetch"]> } = {}): MessagesApi {
+  const client = new Anthropic({
+    apiKey,
+    baseURL: ANTHROPIC_API_URL,
+    // Retries are the service's decision, not the SDK's: each attempt can be billed.
+    maxRetries: 0,
+    timeout: CLIENT_TIMEOUT_MS,
+    // The SDK would otherwise read ANTHROPIC_LOG, and debug logging includes requests.
+    logLevel: "off",
+    // No OpenTelemetry spans: they can carry prompt and response content.
+    openTelemetry: false,
+    ...(options.fetch ? { fetch: options.fetch } : {}),
+  });
+  return { create: (params, requestOptions) => client.messages.create(params, requestOptions) };
+}
+// #endregion
+
+// #region anthropic-adapter
+/**
+ * Defence in depth: the pipeline has already validated the request against the registry and the
+ * policy, so these never fail in practice. If they ever do, nothing is sent.
+ */
+function checkCall(call: ProviderCall): string | null {
+  const { request, model, effort } = call;
+  if (model.provider !== "anthropic") return "not an Anthropic model";
+  if (request.model !== model.id) return "request and registry model differ";
+  if (request.stream) return "streaming is not supported by this adapter";
+  if (request.settings.maxOutputTokens > model.maxOutputTokens) return "output cap above the model maximum";
+  if (effort !== undefined && !model.effort?.levels.includes(effort)) return "effort not supported by the model";
+  const { temperature, topP, topK } = request.settings;
+  if ((temperature !== undefined && !model.sampling.includes("temperature")) || (topP !== undefined && !model.sampling.includes("topP")) || (topK !== undefined && !model.sampling.includes("topK"))) return "sampling parameter not supported by the model";
+  return null;
+}
+
+export function createAnthropicProvider(api: MessagesApi): LlmProvider {
+  return {
+    id: "anthropic",
+    async generate(call) {
+      const problem = checkCall(call);
+      if (problem !== null) throw new ProviderError("rejected", `Refused before sending: ${problem}.`);
+      let raw: unknown;
+      try {
+        raw = await api.create(toAnthropicRequest(call), { signal: call.signal, timeout: Math.max(1, Math.floor(call.timeoutMs)), maxRetries: 0 });
+      } catch (error) {
+        throw classifyAnthropicError(error);
+      }
+      const mapped = fromAnthropicMessage(raw, call.model.id);
+      if (!mapped.ok) {
+        const id = typeof raw === "object" && raw !== null && "_request_id" in raw && typeof raw._request_id === "string" ? { providerRequestId: raw._request_id } : {};
+        throw new ProviderError("invalid-response", `Invalid Messages API response: ${mapped.problem}.`, id);
+      }
+      return mapped.output;
+    },
+  };
+}
+// #endregion
+
+// #region anthropic-errors
+/** The longest provider Retry-After the server passes on; longer waits are capped, never extended. */
+const MAX_RETRY_AFTER_MS = 60_000;
+
+function retryAfterMs(headers: Headers | undefined): number | undefined {
+  const raw = headers?.get("retry-after")?.trim() ?? "";
+  if (!/^\d{1,6}$/.test(raw)) return undefined;
+  return Math.min(MAX_RETRY_AFTER_MS, Math.max(1_000, Number(raw) * 1_000));
+}
+
+/** A failure category per HTTP status, for statuses with no more specific meaning below. */
+function byStatus(status: number): ProviderFailure {
+  if (status === 401 || status === 403) return "auth";
+  if (status === 402) return "account";
+  if (status === 408 || status === 504) return "timeout";
+  if (status === 429) return "rate-limited";
+  if (status === 529) return "overloaded";
+  if (status >= 500) return "unavailable";
+  if (status >= 400) return "rejected";
+  return "unavailable";
+}
+
+/**
+ * Translates an SDK error into a provider-neutral ProviderError, using the SDK's typed classes (never
+ * the wording of messages). The SDK's message, body and headers stay in `cause` on the server; the
+ * ProviderError's own message is fixed text, and the client only ever sees the service's wording.
+ */
+export function classifyAnthropicError(error: unknown): unknown {
+  // APIUserAbortError: our signal aborted (deadline or client). Checked before APIConnectionError.
+  if (error instanceof Anthropic.APIUserAbortError) return new ProviderError("cancelled", "Anthropic call aborted.", { cause: error });
+  if (error instanceof Anthropic.APIConnectionTimeoutError) return new ProviderError("timeout", "Anthropic call timed out.", { cause: error });
+  if (error instanceof Anthropic.APIConnectionError) return new ProviderError("unavailable", "Could not reach Anthropic.", { cause: error });
+  if (error instanceof Anthropic.APIError) {
+    const status = typeof error.status === "number" ? error.status : 0;
+    const id = typeof error.requestID === "string" ? { providerRequestId: error.requestID } : {};
+    // Spend limits: a tier cap answers 429 with this code; a limit the organization or workspace sets
+    // answers 400. Both are account problems that retrying does not fix.
+    const spend = typeof error.errorCode === "string" && error.errorCode.endsWith("spend_limit_reached");
+    const kind: ProviderFailure = spend ? "account" : byStatus(status);
+    const wait = kind === "rate-limited" ? retryAfterMs(error.headers) : undefined;
+    return new ProviderError(kind, `Anthropic API error (HTTP ${status}).`, { cause: error, ...id, ...(wait === undefined ? {} : { retryAfterMs: wait }) });
+  }
+  // Not an SDK error: rethrown as is, so the service reports it as unexpected.
+  return error;
+}
+// #endregion

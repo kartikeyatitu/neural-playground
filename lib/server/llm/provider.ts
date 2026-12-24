@@ -31,14 +31,34 @@ export interface LlmProvider {
   generate(call: ProviderCall): Promise<unknown>;
 }
 
-/** Expected provider failures. Anything else a provider throws is treated as unexpected. */
-export class ProviderError extends Error {
-  readonly kind: "rejected" | "unavailable";
+/**
+ * Expected provider failures, in provider-neutral categories. An adapter translates its SDK's errors
+ * into these; the service turns them into contract errors. Anything else a provider throws is
+ * treated as unexpected and reported without its details.
+ *
+ * - rejected: the provider refused this request (bad request, unknown model, too large).
+ * - auth: the server's credentials or permissions were refused: a deployment problem.
+ * - account: the provider account cannot be used right now (billing, a spend limit).
+ * - rate-limited: the provider is throttling this account (not the application's own limits).
+ * - overloaded / unavailable: the provider or the network failed; possibly temporary.
+ * - timeout / cancelled: the call ran out of time or was aborted.
+ * - invalid-response: the provider answered with something the adapter cannot accept.
+ */
+export type ProviderFailure = "rejected" | "auth" | "account" | "rate-limited" | "overloaded" | "unavailable" | "timeout" | "cancelled" | "invalid-response";
 
-  constructor(kind: "rejected" | "unavailable", message: string, cause?: unknown) {
-    super(message, cause === undefined ? undefined : { cause });
+export class ProviderError extends Error {
+  readonly kind: ProviderFailure;
+  /** How long the provider asked us to wait, when it said so (already bounded by the adapter). */
+  readonly retryAfterMs: number | undefined;
+  /** The provider's id for the failed request, for logs and support. Never a secret. */
+  readonly providerRequestId: string | undefined;
+
+  constructor(kind: ProviderFailure, message: string, options: { readonly cause?: unknown; readonly retryAfterMs?: number; readonly providerRequestId?: string } = {}) {
+    super(message, options.cause === undefined ? undefined : { cause: options.cause });
     this.name = "ProviderError";
     this.kind = kind;
+    this.retryAfterMs = options.retryAfterMs;
+    this.providerRequestId = options.providerRequestId;
   }
 }
 // #endregion

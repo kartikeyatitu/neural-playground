@@ -84,6 +84,8 @@ export type LlmErrorCode =
   | "disabled"
   | "rate-limited"
   | "busy"
+  /** The model provider is throttling the server's account: not the application's own limits. */
+  | "provider-rate-limited"
   | "provider-rejected"
   | "provider-unavailable"
   | "invalid-provider-response"

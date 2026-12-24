@@ -13,7 +13,10 @@ import { llmError } from "../http/response";
 import { ProviderError, type LlmProvider } from "./provider";
 
 // #region service-types
-export type ExecutionResult = { readonly ok: true; readonly response: LlmResponse } | { readonly ok: false; readonly error: LlmError; readonly diagnostic: string };
+export type ExecutionResult =
+  | { readonly ok: true; readonly response: LlmResponse }
+  /** `diagnostic` and `providerRequestId` are for server logs; only `error` reaches the client. */
+  | { readonly ok: false; readonly error: LlmError; readonly diagnostic: string; readonly providerRequestId?: string };
 
 export interface Execution {
   /** Settles at the latest at the deadline, even if the provider ignores cancellation. */
@@ -145,9 +148,38 @@ function notStartedResult(reason: "timeout" | "cancelled" | null): ExecutionResu
     : { ok: false, error: llmError("cancelled", "The request was cancelled."), diagnostic: "caller-aborted-before-start" };
 }
 
-/** Expected provider failures become contract errors; anything else is reported without its details. */
+// #endregion
+
+// #region provider-failures
+const UNAVAILABLE_HERE = "The model service is not available for this deployment.";
+
+/**
+ * Expected provider failures become contract errors with fixed wording; the provider's own message
+ * never reaches the client. Account and credential problems are not retryable by the user, and the
+ * provider's throttling is told apart from the application's own rate limits.
+ */
 function providerFailure(error: unknown): ExecutionResult {
-  if (error instanceof ProviderError) return { ok: false, error: llmError(error.kind === "rejected" ? "provider-rejected" : "provider-unavailable", error.kind === "rejected" ? "The model service rejected the request." : "The model service is unavailable."), diagnostic: `provider-${error.kind}` };
-  return { ok: false, error: llmError("provider-unavailable", "The model service is unavailable."), diagnostic: "provider-unexpected" };
+  if (!(error instanceof ProviderError)) return { ok: false, error: llmError("provider-unavailable", "The model service is unavailable."), diagnostic: "provider-unexpected" };
+  const id = error.providerRequestId === undefined ? {} : { providerRequestId: error.providerRequestId };
+  const fail = (e: LlmError): ExecutionResult => ({ ok: false, error: e, diagnostic: `provider-${error.kind}`, ...id });
+  switch (error.kind) {
+    case "rejected":
+      return fail(llmError("provider-rejected", "The model service rejected the request."));
+    case "auth":
+    case "account":
+      return fail(llmError("provider-unavailable", UNAVAILABLE_HERE, { retryable: false }));
+    case "rate-limited":
+      return fail(llmError("provider-rate-limited", "The model service is receiving too many requests. Try again shortly.", error.retryAfterMs === undefined ? {} : { retryAfterMs: error.retryAfterMs }));
+    case "overloaded":
+      return fail(llmError("provider-unavailable", "The model service is overloaded. Try again shortly."));
+    case "unavailable":
+      return fail(llmError("provider-unavailable", "The model service is unavailable."));
+    case "timeout":
+      return fail(llmError("timeout", "The model did not answer in time."));
+    case "cancelled":
+      return fail(llmError("cancelled", "The request was cancelled."));
+    case "invalid-response":
+      return fail(llmError("invalid-provider-response", "The model service returned an invalid response."));
+  }
 }
 // #endregion

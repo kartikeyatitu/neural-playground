@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LlmRequest } from "../../llm/contract";
 import { findModel } from "../../llm/models";
+import { ProviderError, type LlmProvider } from "./provider";
 import { executeGeneration, normalizeProviderOutput } from "./service";
 import { createTestProvider, TEST_OUTPUT_PREFIX, type TestScenario } from "./test-provider";
 
@@ -96,6 +97,41 @@ describe("LLM service", () => {
     await vi.advanceTimersByTimeAsync(100);
     during.abort();
     expect(await execution.result).toMatchObject({ ok: false, error: { code: "cancelled" } });
+  });
+});
+
+describe("provider failure categories", () => {
+  const failing = (error: unknown): LlmProvider => ({
+    id: "failing",
+    generate: async () => {
+      throw error;
+    },
+  });
+  const outcome = (error: unknown) => executeGeneration(request, model, new AbortController().signal, { provider: failing(error), timeoutMs: 1_000, now: () => Date.now() }).result;
+
+  it("maps each category to a contract error with fixed wording and the right retry advice", async () => {
+    const cases: [ProviderError, string, boolean][] = [
+      [new ProviderError("rejected", "x"), "provider-rejected", false],
+      [new ProviderError("auth", "x"), "provider-unavailable", false],
+      [new ProviderError("account", "x"), "provider-unavailable", false],
+      [new ProviderError("rate-limited", "x", { retryAfterMs: 7_000 }), "provider-rate-limited", true],
+      [new ProviderError("overloaded", "x"), "provider-unavailable", true],
+      [new ProviderError("unavailable", "x"), "provider-unavailable", true],
+      [new ProviderError("timeout", "x"), "timeout", true],
+      [new ProviderError("cancelled", "x"), "cancelled", false],
+      [new ProviderError("invalid-response", "x"), "invalid-provider-response", false],
+    ];
+    for (const [error, code, retryable] of cases) {
+      const result = await outcome(error);
+      expect(result, error.kind).toMatchObject({ ok: false, error: { code, retryable }, diagnostic: `provider-${error.kind}` });
+    }
+    expect(await outcome(new ProviderError("rate-limited", "x", { retryAfterMs: 7_000 }))).toMatchObject({ error: { retryAfterMs: 7_000 } });
+  });
+
+  it("keeps the provider request id for logs but never the provider's own message", async () => {
+    const result = await outcome(new ProviderError("account", "upstream said: workspace spend limit reached for key sk-ant-...", { providerRequestId: "req_42" }));
+    expect(result).toMatchObject({ ok: false, providerRequestId: "req_42" });
+    if (!result.ok) expect(JSON.stringify(result.error)).not.toMatch(/upstream|sk-ant|spend/);
   });
 });
 
