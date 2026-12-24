@@ -129,16 +129,39 @@ describe("parseLlmRequest: adversarial input", () => {
     expect(paths({ ...valid(), system: "x".repeat(400_001) })).toEqual(["system"]);
   });
 
-  it("caps the number of errors returned and truncates echoed key names", () => {
+  it("bounds unknown-field reporting: objects with very many keys get one error (M3 review)", () => {
     const noisy: Record<string, unknown> = { ...valid() };
     for (let i = 0; i < 50; i += 1) noisy[`junk${i}`] = i;
-    noisy["k".repeat(1000)] = 1;
-    const r = parseLlmRequest(noisy);
+    expect(parseLlmRequest(noisy)).toEqual({ ok: false, errors: [{ path: "", message: "has 55 fields; at most 32 are read." }] });
+  });
+
+  it("names at most five unknown fields per object, summarises the rest, and truncates key names", () => {
+    const some: Record<string, unknown> = { ...valid() };
+    for (let i = 0; i < 8; i += 1) some[`extra${i}`] = i;
+    some["k".repeat(1000)] = 1;
+    const r = parseLlmRequest(some);
     expect(r.ok).toBe(false);
     if (!r.ok) {
-      expect(r.errors).toHaveLength(20);
+      expect(r.errors.map((e) => e.path)).toEqual(["extra0", "extra1", "extra2", "extra3", "extra4", ""]);
+      expect(r.errors[5]?.message).toBe("has 4 more unknown fields.");
       expect(Math.max(...r.errors.map((e) => e.path.length))).toBeLessThanOrEqual(40);
     }
+  });
+
+  it("rejects holes in sparse message arrays instead of dropping them (M3 review)", () => {
+    const sparse: unknown[] = [];
+    sparse[1] = { role: "user", content: "hi" };
+    expect(parseLlmRequest({ ...valid(), messages: sparse })).toMatchObject({ ok: false, errors: [{ path: "messages[0]", message: "is missing (sparse array)." }] });
+    const trailing: unknown[] = [{ role: "user", content: "hi" }];
+    trailing.length = 2;
+    expect(paths({ ...valid(), messages: trailing })).toEqual(["messages[1]"]);
+  });
+
+  it("still caps the total number of errors at 20", () => {
+    const messages = Array.from({ length: 40 }, () => ({ role: "robot", content: "" }));
+    const r = parseLlmRequest({ ...valid(), messages });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors).toHaveLength(20);
   });
 });
 // #endregion
