@@ -1,0 +1,73 @@
+import { createHash, randomBytes } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { DEFAULT_POLICY } from "../../llm/policy";
+import { parseServerConfig, type Env } from "./env";
+
+const TEST_CODE = "test-access-code-0123456789abcdef";
+const secret = randomBytes(32).toString("base64url");
+const hash = createHash("sha256").update(TEST_CODE).digest("hex");
+const base: Env = { LLM_ENABLED: "true", LLM_SESSION_KEYS: `k1:${secret}`, LLM_ACCESS_CODES: `alice:${hash}` };
+
+// #region tests-server-config
+describe("server configuration", () => {
+  it("is disabled unless LLM_ENABLED is exactly true", () => {
+    for (const value of [undefined, "", "1", "TRUE", "yes", " true"]) expect(parseServerConfig({ ...base, LLM_ENABLED: value })).toEqual({ enabled: false, reason: "disabled", problems: [] });
+  });
+
+  it("enables with complete security settings and safe defaults", () => {
+    const r = parseServerConfig(base);
+    expect(r.enabled).toBe(true);
+    if (!r.enabled) return;
+    expect(r.config.sessionKeys.map((k) => k.id)).toEqual(["k1"]);
+    expect(r.config.accessCodes.map((c) => c.id)).toEqual(["alice"]);
+    expect(r.config).toMatchObject({ sessionTtlSeconds: 7_200, maxBodyBytes: 131_072, instanceRequestsPerMinute: 60, accessAttemptsPerMinute: 5, sessionsValidAfter: 0 });
+    expect(r.config.policy).toEqual({ ...DEFAULT_POLICY, enabled: true, streamingEnabled: false });
+  });
+
+  it("fails closed when security settings are missing or malformed, naming variables but never values", () => {
+    const missing = parseServerConfig({ LLM_ENABLED: "true" });
+    expect(missing).toMatchObject({ enabled: false, reason: "misconfigured" });
+    const weak = parseServerConfig({ ...base, LLM_SESSION_KEYS: "k1:c2hvcnQ" });
+    expect(weak).toMatchObject({ enabled: false, reason: "misconfigured" });
+    const badCode = parseServerConfig({ ...base, LLM_ACCESS_CODES: "alice:plaintext-code" });
+    expect(badCode).toMatchObject({ enabled: false, reason: "misconfigured" });
+    for (const r of [missing, weak, badCode]) {
+      if (r.enabled) continue;
+      const text = r.problems.join(" ");
+      expect(text).not.toContain(secret);
+      expect(text).not.toContain("plaintext-code");
+      expect(text).not.toContain("c2hvcnQ");
+    }
+  });
+
+  it("rejects duplicate ids, bad origins, out-of-range numbers and unsafe policies", () => {
+    const cases: Env[] = [
+      { ...base, LLM_SESSION_KEYS: `k1:${secret},k1:${secret}` },
+      { ...base, LLM_ACCESS_CODES: `alice:${hash},alice:${hash}` },
+      { ...base, LLM_ALLOWED_ORIGINS: "http://example.com" },
+      { ...base, LLM_ALLOWED_ORIGINS: "https://example.com/path" },
+      { ...base, LLM_SESSION_TTL_SECONDS: "60" },
+      { ...base, LLM_MAX_BODY_BYTES: "10000000" },
+      { ...base, LLM_REQUESTS_PER_MINUTE: "abc" },
+      { ...base, LLM_MAX_OUTPUT_TOKENS: "999999" },
+      { ...base, LLM_ALLOWED_MODELS: "gpt-unknown" },
+      { ...base, LLM_SESSIONS_VALID_AFTER: "yesterday" },
+    ];
+    for (const env of cases) expect(parseServerConfig(env).enabled, JSON.stringify(Object.keys(env))).toBe(false);
+  });
+
+  it("drops revoked codes and keeps the newest key first for signing", () => {
+    const second = randomBytes(32).toString("base64url");
+    const r = parseServerConfig({ ...base, LLM_SESSION_KEYS: `k2:${second},k1:${secret}`, LLM_ACCESS_CODES: `alice:${hash},bob:${hash}:4102444800`, LLM_REVOKED_CODE_IDS: "alice" });
+    expect(r.enabled).toBe(true);
+    if (!r.enabled) return;
+    expect(r.config.sessionKeys.map((k) => k.id)).toEqual(["k2", "k1"]);
+    expect(r.config.accessCodes.map((c) => [c.id, c.expiresAt])).toEqual([["bob", 4102444800]]);
+  });
+
+  it("never enables streaming in M3", () => {
+    const r = parseServerConfig({ ...base, LLM_STREAMING: "true" });
+    expect(r.enabled && r.config.policy.streamingEnabled).toBe(false);
+  });
+});
+// #endregion
