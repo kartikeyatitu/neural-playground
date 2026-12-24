@@ -70,8 +70,10 @@ export function verifySessionToken(token: string | null, config: ServerConfig, n
   if (version !== "v1" || !/^\d{1,12}$/.test(iatRaw) || !/^\d{1,12}$/.test(expRaw) || !/^[A-Za-z0-9_-]{43}$/.test(signature)) return { ok: false, reason: "malformed" };
   const key = config.sessionKeys.find((k) => k.id === kid);
   if (!key) return { ok: false, reason: "unknown-key" };
-  const expected = Buffer.from(sign(key.secret, parts.slice(0, 5).join(".")), "base64url");
-  const given = Buffer.from(signature, "base64url");
+  // Compare the canonical text, not decoded bytes: the last base64url character of a 32-byte HMAC has
+  // two unused bits, so decoding would accept four spellings of one signature. Both are 43 characters.
+  const expected = Buffer.from(sign(key.secret, parts.slice(0, 5).join(".")), "utf8");
+  const given = Buffer.from(signature, "utf8");
   if (expected.length !== given.length || !timingSafeEqual(expected, given)) return { ok: false, reason: "bad-signature" };
   const issuedAt = Number(iatRaw);
   const expiresAt = Number(expRaw);

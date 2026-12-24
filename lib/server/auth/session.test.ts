@@ -49,8 +49,21 @@ describe("signed sessions", () => {
     const parts = token.split(".");
     parts[3] = String(NOW + 99_999); // extend the expiry without re-signing
     expect(verifySessionToken(parts.join("."), config(), NOW)).toMatchObject({ reason: "bad-signature" });
-    const flipped = token.slice(0, -1) + (token.endsWith("A") ? "B" : "A");
-    expect(verifySessionToken(flipped, config(), NOW)).toMatchObject({ ok: false });
+    // Change a character that carries signature bits (the first one), deterministically.
+    const signature = parts[5] ?? "";
+    const tampered = [...token.split(".").slice(0, 5), (signature.startsWith("A") ? "B" : "A") + signature.slice(1)].join(".");
+    expect(verifySessionToken(tampered, config(), NOW)).toMatchObject({ reason: "bad-signature" });
+  });
+
+  it("accepts exactly one spelling of a signature (no non-canonical base64url)", () => {
+    const token = createSessionToken("alice", NOW, config());
+    const signature = token.split(".")[5] ?? "";
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    // Flipping the lowest bit of the last character only touches the two unused bits: same bytes.
+    const last = alphabet[alphabet.indexOf(signature.at(-1) ?? "A") ^ 1] ?? "A";
+    const respelled = signature.slice(0, -1) + last;
+    expect(Buffer.from(respelled, "base64url").equals(Buffer.from(signature, "base64url"))).toBe(true);
+    expect(verifySessionToken(token.slice(0, -1) + last, config(), NOW)).toMatchObject({ reason: "bad-signature" });
   });
 
   it("expires exactly at its expiry time", () => {

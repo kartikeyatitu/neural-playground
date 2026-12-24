@@ -391,6 +391,13 @@ Tests cover a stalled body (408, stream cancelled, no lease, no call), a slow up
 (499, stream cancelled), a deadline before the provider (504, no call), and a deadline during the call (504,
 lease released when the work settles).
 
+**8.2a Canonical session signatures (found by a flaky CI run).** The M3 verifier compared decoded bytes.
+The last base64url character of a 32-byte HMAC carries two unused bits, so four spellings of one signature
+were accepted, and a test that "tampered" with the last character occasionally produced a valid token. This
+could not forge a session, but it was imprecise. The verifier now compares the canonical text in constant
+time. The tamper test changes a character that carries signature bits, and a new test proves a re-spelled
+signature is rejected (it fails on the old verifier).
+
 **8.3 Limits, honestly stated.**
 
 - In-memory rate limits are **per server instance**, not global: Vercel can run several instances.
@@ -486,7 +493,7 @@ No monitoring platform was added.
 
 ## 12. Tests
 
-Totals: 2,270 tests in 128 files pass (2,225 on `main`).
+Totals: 2,271 tests in 128 files pass (2,225 on `main`).
 
 | Suite | What it proves |
 | --- | --- |
@@ -505,7 +512,7 @@ Each M3 regression test (seven) fails when run against the previous code.
 
 | Check | Result |
 | --- | --- |
-| `npm run test` | exit 0 · 2,270 tests, 128 files |
+| `npm run test` | exit 0 · 2,271 tests, 128 files |
 | `npm run typecheck` | exit 0 |
 | `npm run lint` | exit 0 |
 | `npm run snippets` | exit 0 · no generated changes |
