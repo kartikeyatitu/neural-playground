@@ -13,24 +13,30 @@ import "server-only";
  *  5. session         signature, expiry and revocation, on every request
  *  6. rate limits     per access code, then per instance, before the body is read, so a flood
  *                     cannot make the server buffer and parse bodies
- *  7. body            at most maxBodyBytes, counted from the stream
+ *  7. body            at most maxBodyBytes, counted from the stream, within the upload deadline
  *  8. JSON + shape    parseLlmRequest: capability-aware runtime validation
  *  9. policy          checkPolicy: allowlist, sizes, output tokens, effective effort, streaming
  * 10. lease           concurrency per access code and per instance, held until the provider's work
  *                     has really finished (not just until the response is sent)
  * 11. service         deadline, cancellation, output validation
+ *
+ * One request deadline (policy.requestTimeoutMs) starts when the request arrives. The upload, the
+ * validation and the provider call all spend from it: the provider gets only what is left.
  */
 import type { LlmError } from "../../llm/contract";
 import { findModel } from "../../llm/models";
 import { checkPolicy, limiterConfigs } from "../../llm/policy";
 import { parseLlmRequest } from "../../llm/validate";
 import { readSessionCookie, verifySessionToken } from "../auth/session";
-import type { ConfigResult } from "../config/env";
+import type { ConfigResult, ServerConfig } from "../config/env";
 import { isJsonContentType, isSameOrigin, parseJson, readBoundedText } from "../http/request";
 import { errorResponse, jsonResponse, llmError } from "../http/response";
 import type { LimiterStore } from "../limiter-store";
 import type { LlmProvider } from "./provider";
 import { executeGeneration } from "./service";
+
+/** The least time worth starting a provider call with; less than this is refused as a timeout. */
+export const MIN_PROVIDER_BUDGET_MS = 1_000;
 
 // #region execution-deps
 export interface ExecutionLog {
@@ -71,6 +77,9 @@ export function createGenerateHandler(deps: ExecutionDeps): (request: Request) =
       return response;
     };
     const fail = (error: LlmError, outcome: string, options: { status?: number; headers?: Readonly<Record<string, string>> } = {}) => reply(errorResponse(error, requestId, options), outcome);
+    // One deadline for the whole request, counted from its arrival: upload, validation and the
+    // provider call all spend from the same budget.
+    const remaining = (config: ServerConfig) => started + config.policy.requestTimeoutMs - deps.monotonic();
 
     try {
       if (request.method !== "POST") return fail(llmError("invalid-request", "Use POST."), "method", { status: 405, headers: { Allow: "POST" } });
@@ -94,8 +103,12 @@ export function createGenerateHandler(deps: ExecutionDeps): (request: Request) =
       const perInstance = deps.store.take("instance", "instance", nowMs, { ...limits.rate, capacity: config.instanceRequestsPerMinute, refillPerMinute: config.instanceRequestsPerMinute });
       if (!perInstance.allowed) return fail(llmError("rate-limited", "The server is handling too many requests. Try again shortly.", perInstance.retryAfterMs === null ? {} : { retryAfterMs: perInstance.retryAfterMs }), `instance-rate-${perInstance.reason}`);
 
-      const body = await readBoundedText(request, config.maxBodyBytes);
-      if (!body.ok) return fail(llmError(body.code, body.message), `body-${body.code}`);
+      // The upload gets its own deadline, carved out of the request deadline (never added to it).
+      const body = await readBoundedText(request, config.maxBodyBytes, { timeoutMs: Math.min(config.uploadTimeoutMs, remaining(config)), signal: request.signal });
+      if (!body.ok) {
+        if (body.code === "timeout") return fail(llmError("timeout", body.message), "body-timeout", { status: 408 });
+        return fail(llmError(body.code, body.message), `body-${body.code}`);
+      }
       const json = parseJson(body.text);
       if (!json.ok) return fail(llmError("invalid-request", "The request body is not valid JSON."), "json");
       const parsed = parseLlmRequest(json.value);
@@ -105,6 +118,10 @@ export function createGenerateHandler(deps: ExecutionDeps): (request: Request) =
       if (!decision.allowed) return fail(decision.disabled ? llmError("disabled", "Model execution is not available.") : llmError("invalid-request", "The request is outside the server limits.", { fields: decision.errors }), "policy");
       const capabilities = findModel(parsed.value.model);
       if (!capabilities) return fail(llmError("invalid-request", "The model is not available."), "model");
+
+      // What the upload and validation used is gone: the provider only gets what is left, and a request
+      // with too little left is refused before it can start a paid call it could not finish.
+      if (remaining(config) < MIN_PROVIDER_BUDGET_MS) return fail(llmError("timeout", "The request ran out of time before the model was called."), "deadline-before-provider");
 
       // The current time, not the time before the body was read: a slow upload must not backdate the
       // lease, or it could expire while the provider is still running.
@@ -117,7 +134,7 @@ export function createGenerateHandler(deps: ExecutionDeps): (request: Request) =
 
       let execution;
       try {
-        execution = executeGeneration(parsed.value, capabilities, request.signal, { provider, timeoutMs: config.policy.requestTimeoutMs, now: deps.monotonic });
+        execution = executeGeneration(parsed.value, capabilities, request.signal, { provider, timeoutMs: remaining(config), now: deps.monotonic });
       } catch (error) {
         deps.store.release(requestId);
         throw error;

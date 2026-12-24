@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { GENERATE_MAX_DURATION_SECONDS } from "./config/env";
 
 /** Every source file under `dir`, recursively (tests excluded). */
 function sources(dir: string): { file: string; text: string }[] {
@@ -40,6 +41,10 @@ describe("server-only boundaries", () => {
     const all = [...server, ...app, ...clientSide];
     expect(all.filter((s) => /NEXT_PUBLIC_/.test(s.text)).map((s) => s.file)).toEqual([]);
     expect(all.filter((s) => /from "(@anthropic-ai|openai|@google\/genai)/.test(s.text)).map((s) => s.file)).toEqual([]);
+  });
+
+  it("keeps the generate route's platform limit equal to the one the request deadline is bounded by", () => {
+    expect(readFileSync("app/api/llm/generate/route.ts", "utf8")).toContain(`export const maxDuration = ${GENERATE_MAX_DURATION_SECONDS};`);
   });
 
   it("keeps the API routes thin: they only wire handlers", () => {

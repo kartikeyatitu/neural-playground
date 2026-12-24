@@ -42,6 +42,11 @@ export interface ServerConfig {
   readonly instanceRequestsPerMinute: number;
   /** Sign-in attempts per minute per client address. */
   readonly accessAttemptsPerMinute: number;
+  /**
+   * Upload deadline: the most time the request body may take to arrive. It is part of the overall
+   * request deadline (policy.requestTimeoutMs), never added to it.
+   */
+  readonly uploadTimeoutMs: number;
 }
 
 export type ConfigResult =
@@ -56,8 +61,17 @@ export const CONFIG_BOUNDS = {
   maxBodyBytes: { min: 1_024, max: 262_144, fallback: 131_072 },
   instanceRequestsPerMinute: { min: 1, max: 600, fallback: 60 },
   accessAttemptsPerMinute: { min: 1, max: 60, fallback: 5 },
+  uploadTimeoutMs: { min: 1_000, max: 30_000, fallback: 10_000 },
   minSecretBytes: 32,
 } as const;
+
+/**
+ * The platform's limit for POST /api/llm/generate (`maxDuration` in its route file, which must be a
+ * literal; a test keeps the two equal). The request deadline must end well before it, so the server
+ * always answers with its own timeout instead of being cut off by the platform.
+ */
+export const GENERATE_MAX_DURATION_SECONDS = 60;
+export const MAX_REQUEST_DEADLINE_MS = (GENERATE_MAX_DURATION_SECONDS - 5) * 1_000;
 // #endregion
 
 // #region parse-server-config
@@ -130,6 +144,7 @@ function parsePolicy(env: Env, problems: string[]): RequestPolicy {
   // The stream idle timeout cannot exceed the request deadline; while streaming is off it follows it.
   const withIdle: RequestPolicy = { ...policy, streamIdleTimeoutMs: Math.min(policy.streamIdleTimeoutMs, policy.requestTimeoutMs) };
   for (const problem of validatePolicy(withIdle)) problems.push(`Policy: ${problem}`);
+  if (withIdle.requestTimeoutMs > MAX_REQUEST_DEADLINE_MS) problems.push(`LLM_REQUEST_TIMEOUT_MS can be at most ${MAX_REQUEST_DEADLINE_MS}, so the request deadline ends before the platform's ${GENERATE_MAX_DURATION_SECONDS} s limit.`);
   return withIdle;
 }
 
@@ -167,6 +182,7 @@ export function parseServerConfig(env: Env): ConfigResult {
     allowedOrigins,
     instanceRequestsPerMinute: integer(env, "LLM_INSTANCE_REQUESTS_PER_MINUTE", CONFIG_BOUNDS.instanceRequestsPerMinute, problems),
     accessAttemptsPerMinute: integer(env, "LLM_ACCESS_ATTEMPTS_PER_MINUTE", CONFIG_BOUNDS.accessAttemptsPerMinute, problems),
+    uploadTimeoutMs: integer(env, "LLM_UPLOAD_TIMEOUT_MS", CONFIG_BOUNDS.uploadTimeoutMs, problems),
   };
   return problems.length > 0 ? { enabled: false, reason: "misconfigured", problems } : { enabled: true, config };
 }

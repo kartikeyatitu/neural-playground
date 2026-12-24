@@ -61,10 +61,36 @@ describe("LLM service", () => {
     expect(settled).toHaveBeenCalled(); // the late answer is discarded
   });
 
-  it("cancels when the caller aborts, before or during the call", async () => {
+  it("never invokes the provider for a request that is already cancelled (M3 review 6.1)", async () => {
     const before = new AbortController();
     before.abort();
-    expect(await run({ kind: "success" }, before.signal).execution.result).toMatchObject({ ok: false, error: { code: "cancelled" } });
+    const { provider, execution } = run({ kind: "success" }, before.signal);
+    expect(await execution.result).toMatchObject({ ok: false, error: { code: "cancelled" }, diagnostic: "caller-aborted-before-start" });
+    await execution.settled;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(provider.calls).toHaveLength(0);
+    expect(vi.getTimerCount()).toBe(0); // no deadline timer left behind
+  });
+
+  it("never invokes the provider when the abort arrives while the call is queued", async () => {
+    const controller = new AbortController();
+    const { provider, execution } = run({ kind: "success" }, controller.signal);
+    controller.abort(); // same tick: the provider call is scheduled but has not started
+    expect(await execution.result).toMatchObject({ ok: false, error: { code: "cancelled" }, diagnostic: "caller-aborted-before-start" });
+    await execution.settled;
+    expect(provider.calls).toHaveLength(0);
+  });
+
+  it("refuses to start without budget, and gives the provider only the time that is left", async () => {
+    const none = run({ kind: "success" }, new AbortController().signal, 0);
+    expect(await none.execution.result).toMatchObject({ ok: false, error: { code: "timeout" }, diagnostic: "deadline-before-start" });
+    expect(none.provider.calls).toHaveLength(0);
+    const some = run({ kind: "success" }, new AbortController().signal, 750);
+    await some.execution.result;
+    expect(some.provider.calls[0]?.timeoutMs).toBe(750);
+  });
+
+  it("cancels when the caller aborts during the call", async () => {
     const during = new AbortController();
     const { execution } = run({ kind: "success", delayMs: 300 }, during.signal);
     await vi.advanceTimersByTimeAsync(100);

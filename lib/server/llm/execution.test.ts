@@ -49,6 +49,26 @@ function post(cookie: string, payload: BodyInit | null = body(), headers: Record
 }
 const calls = (p: LlmProvider | null) => (p && "calls" in p && Array.isArray(p.calls) ? p.calls.length : 0);
 const errorOf = async (r: Response) => ((await r.json()) as { error: { code: string; fields?: { path: string }[] } }).error;
+/** A body that arrives in one piece after `delayMs`, and records whether the server cancelled it. */
+function slowBody(delayMs: number, payload = body()) {
+  const state = { cancelled: false };
+  let sent = false;
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(c) {
+      if (sent) {
+        c.close();
+        return;
+      }
+      await new Promise((r) => setTimeout(r, delayMs));
+      sent = true;
+      c.enqueue(new TextEncoder().encode(payload));
+    },
+    cancel() {
+      state.cancelled = true;
+    },
+  });
+  return Object.assign(stream, { state });
+}
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -217,28 +237,14 @@ describe("POST /api/llm/generate: rate limits and concurrency", () => {
 
   it("starts the lease when the work starts, so a slow upload cannot backdate it (PR #17 review)", async () => {
     const t = setup({ scenario: { kind: "success", delayMs: 10_000 } });
-    // A body that takes 40 s to arrive: longer than the lease lifetime (30 s deadline + 5 s).
-    let sent = false;
-    const slow = new ReadableStream<Uint8Array>({
-      async pull(c) {
-        if (sent) {
-          c.close();
-          return;
-        }
-        await new Promise((r) => setTimeout(r, 40_000));
-        sent = true;
-        c.enqueue(new TextEncoder().encode(body()));
-      },
-    });
-    const first = t.handle(post(t.cookie(), slow));
-    await vi.advanceTimersByTimeAsync(41_000); // body done at 40 s; provider runs until 50 s
+    const first = t.handle(post(t.cookie(), slowBody(8_000)));
+    await vi.advanceTimersByTimeAsync(9_000); // body done at 8 s; provider runs until 18 s
     const second = await t.handle(post(t.cookie()));
-    expect(second.status).toBe(429); // the first request's lease is live, not already expired
+    expect(second.status).toBe(429); // the first request's lease is live
     await vi.advanceTimersByTimeAsync(10_000);
     expect((await first).status).toBe(200);
     expect(t.store.size().leases).toBe(0);
   });
-
   it("maps timeouts to 504 and keeps capacity held while a provider that ignores cancellation is still running", async () => {
     const t = setup({ scenario: { kind: "ignores-cancellation", delayMs: 3_000 }, env: { LLM_REQUEST_TIMEOUT_MS: "1000" } });
     const pending = t.handle(post(t.cookie()));
@@ -274,6 +280,80 @@ describe("POST /api/llm/generate: rate limits and concurrency", () => {
     const r = await t.handle(post(""));
     expect(r.status).toBe(500);
     expect(JSON.stringify(await r.json())).not.toContain("secret");
+  });
+});
+describe("POST /api/llm/generate: one request deadline (M3 review 6.1 and 6.2)", () => {
+  it("never reaches the provider for a request cancelled before it starts", async () => {
+    const t = setup();
+    const controller = new AbortController();
+    controller.abort();
+    const r = await t.handle(post(t.cookie(), body(), {}, controller.signal));
+    expect(r.status).toBe(499);
+    expect(calls(t.provider)).toBe(0);
+    expect(t.store.size().leases).toBe(0);
+  });
+
+  it("abandons a stalled upload at the upload deadline: 408, the stream cancelled, no lease, no provider call", async () => {
+    const t = setup();
+    let cancelled = false;
+    const stalled = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(new TextEncoder().encode('{"model":"claude-haiku-5-5",'));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const pending = t.handle(post(t.cookie(), stalled));
+    await vi.advanceTimersByTimeAsync(10_000);
+    const r = await pending;
+    expect(r.status).toBe(408);
+    expect(await errorOf(r)).toMatchObject({ code: "timeout" });
+    expect(cancelled).toBe(true);
+    expect(calls(t.provider)).toBe(0);
+    expect(t.store.size().leases).toBe(0);
+    expect(t.logs.at(-1)?.outcome).toBe("body-timeout");
+  });
+
+  it("stops reading an upload the client aborts, without reaching the provider", async () => {
+    const t = setup();
+    const controller = new AbortController();
+    const upload = slowBody(5_000);
+    const pending = t.handle(post(t.cookie(), upload, {}, controller.signal));
+    await vi.advanceTimersByTimeAsync(1_000);
+    controller.abort();
+    expect((await pending).status).toBe(499);
+    expect(upload.state.cancelled).toBe(true);
+    expect(calls(t.provider)).toBe(0);
+    expect(t.store.size().leases).toBe(0);
+  });
+
+  it("gives the provider only the time the upload left, so a slow upload cannot start a full-length call", async () => {
+    const t = setup({ scenario: { kind: "hang" } });
+    const pending = t.handle(post(t.cookie(), slowBody(8_000)));
+    const settle = vi.fn();
+    void pending.then(settle);
+    await vi.advanceTimersByTimeAsync(8_000);
+    const call = t.provider && "calls" in t.provider && Array.isArray(t.provider.calls) ? t.provider.calls[0] : undefined;
+    expect(call).toMatchObject({ timeoutMs: 22_000 }); // 30 s deadline minus 8 s of upload
+    await vi.advanceTimersByTimeAsync(21_999);
+    expect(settle).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect((await pending).status).toBe(504); // at 30 s overall, not 30 s after the upload
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.store.size().leases).toBe(0);
+  });
+
+  it("refuses to call the provider when the deadline has nearly run out before it", async () => {
+    const t = setup({ env: { LLM_REQUEST_TIMEOUT_MS: "10000", LLM_UPLOAD_TIMEOUT_MS: "10000" } });
+    const pending = t.handle(post(t.cookie(), slowBody(9_500)));
+    await vi.advanceTimersByTimeAsync(9_500);
+    const r = await pending;
+    expect(r.status).toBe(504);
+    expect(await errorOf(r)).toMatchObject({ code: "timeout" });
+    expect(t.logs.at(-1)?.outcome).toBe("deadline-before-provider");
+    expect(calls(t.provider)).toBe(0);
+    expect(t.store.size().leases).toBe(0);
   });
 });
 // #endregion

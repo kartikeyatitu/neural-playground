@@ -20,7 +20,7 @@ describe("server configuration", () => {
     if (!r.enabled) return;
     expect(r.config.sessionKeys.map((k) => k.id)).toEqual(["k1"]);
     expect(r.config.accessCodes.map((c) => c.id)).toEqual(["alice"]);
-    expect(r.config).toMatchObject({ sessionTtlSeconds: 7_200, maxBodyBytes: 131_072, instanceRequestsPerMinute: 60, accessAttemptsPerMinute: 5, sessionsValidAfter: 0 });
+    expect(r.config).toMatchObject({ sessionTtlSeconds: 7_200, maxBodyBytes: 131_072, instanceRequestsPerMinute: 60, accessAttemptsPerMinute: 5, sessionsValidAfter: 0, uploadTimeoutMs: 10_000 });
     expect(r.config.policy).toEqual({ ...DEFAULT_POLICY, enabled: true, streamingEnabled: false });
   });
 
@@ -52,6 +52,9 @@ describe("server configuration", () => {
       { ...base, LLM_MAX_OUTPUT_TOKENS: "999999" },
       { ...base, LLM_ALLOWED_MODELS: "gpt-unknown" },
       { ...base, LLM_SESSIONS_VALID_AFTER: "yesterday" },
+      { ...base, LLM_UPLOAD_TIMEOUT_MS: "500" },
+      // The request deadline must end before the platform's 60 s limit for the route.
+      { ...base, LLM_REQUEST_TIMEOUT_MS: "56000" },
     ];
     for (const env of cases) expect(parseServerConfig(env).enabled, JSON.stringify(Object.keys(env))).toBe(false);
   });

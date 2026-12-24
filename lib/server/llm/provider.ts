@@ -17,6 +17,11 @@ export interface ProviderCall {
   readonly effort: EffortLevel | undefined;
   /** Aborts on timeout or client cancellation. Adapters must pass it to their HTTP client. */
   readonly signal: AbortSignal;
+  /**
+   * What is left of the request deadline when the call starts, in milliseconds. Adapters give it to
+   * their HTTP client as its own timeout, so no layer waits longer than the request may last.
+   */
+  readonly timeoutMs: number;
 }
 
 export interface LlmProvider {
