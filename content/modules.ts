@@ -3,10 +3,13 @@
  * The sidebar, the dashboard, the /learn hub and every module page read from here.
  * Lookup and navigation helpers live in ./module-registry.ts.
  */
+import { PROMPT_STUDIO_WORKSPACE, type CurriculumWorkspace } from "./workspaces";
 
 /**
  * Curriculum groups (phases) in order. A group holds built modules (ModuleIds, with routes) and
- * upcoming topics (plain titles, no routes), so an unbuilt topic can never be linked to.
+ * upcoming topics (plain titles, no routes), so an unbuilt topic can never be linked to. A group
+ * can also hold workspaces: shared tools such as the Prompt Studio, which are linked from the group
+ * but are not modules, are not numbered and have no Learn / Experiment / Implement pages.
  */
 export const CURRICULUM_GROUP_IDS = ["llm-fundamentals", "prompt-engineering", "rag-retrieval", "agentic-ai-mcp", "practical-ai-projects"] as const;
 
@@ -18,13 +21,17 @@ export interface CurriculumGroupDetails {
   summary: string;
   /** Planned topics, in order, that are not built yet. Never links: they have no routes. */
   upcoming: readonly string[];
+  /** Unnumbered workspaces listed above the group's modules. Each href must be a built route. */
+  workspaces: readonly CurriculumWorkspace[];
 }
+
 
 export const CURRICULUM_GROUPS: Record<CurriculumGroupId, CurriculumGroupDetails> = {
   "llm-fundamentals": {
     title: "LLM Fundamentals",
     summary: "How a language model turns text into tokens, vectors, attention and generated text.",
     upcoming: [],
+    workspaces: [],
   },
   "prompt-engineering": {
     title: "Prompt Engineering",
@@ -40,21 +47,25 @@ export const CURRICULUM_GROUPS: Record<CurriculumGroupId, CurriculumGroupDetails
       "Prompt Versioning and Optimization",
       "Security and Reliability",
     ],
+    workspaces: [PROMPT_STUDIO_WORKSPACE],
   },
   "rag-retrieval": {
     title: "RAG and Retrieval",
     summary: "Grounding a model's answers in your own documents.",
     upcoming: ["Document Processing", "Chunking", "Embeddings and Vector Databases", "Semantic Search", "Hybrid Retrieval", "Reranking", "RAG Pipelines", "Graph RAG"],
+    workspaces: [],
   },
   "agentic-ai-mcp": {
     title: "Agentic AI and MCP",
     summary: "Models that call tools, run in loops and coordinate with people and other agents.",
     upcoming: ["Tool Calling", "Agent Execution Loops", "Workflow Orchestration", "MCP", "Multi-Agent Systems", "Agent Memory", "Human-in-the-Loop Workflows"],
+    workspaces: [],
   },
   "practical-ai-projects": {
     title: "Practical AI Projects",
     summary: "End-to-end applications that combine everything above.",
     upcoming: ["Resume Parser", "Support Ticket Classifier", "AI SQL Generator", "AI Schema Mapper", "OpenAPI Specification Generator", "AI Code Reviewer"],
+    workspaces: [],
   },
 };
 

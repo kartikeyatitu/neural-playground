@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LlmRequest } from "./contract";
 import { findModel, MODEL_REGISTRY, settingControls, worstCaseCostUsd } from "./models";
-import { checkPolicy, codePointLength, DEFAULT_POLICY, limiterConfigs, POLICY_CEILINGS, validatePolicy, type RequestPolicy } from "./policy";
+import { checkPolicy, codePointLength, DEFAULT_POLICY, effectiveEffort, limiterConfigs, POLICY_CEILINGS, validatePolicy, type RequestPolicy } from "./policy";
 
 const on: RequestPolicy = { ...DEFAULT_POLICY, enabled: true };
 const request = (over: Partial<LlmRequest> = {}): LlmRequest => ({ model: "claude-haiku-5-5", messages: [{ role: "user", content: "hi" }], settings: { maxOutputTokens: 100 }, stream: false, ...over });
@@ -111,6 +111,22 @@ describe("checkPolicy", () => {
     expect(paths(checkPolicy(request({ settings: { maxOutputTokens: 10, effort: "max" } }), on))).toEqual(["settings.effort"]);
     expect(paths(checkPolicy(request({ stream: true }), on))).toEqual(["stream"]);
     expect(checkPolicy(request({ stream: true }), { ...on, streamingEnabled: true })).toEqual({ allowed: true });
+  });
+
+  it("checks the effective effort, so an omitted setting cannot select a withheld default (review fix)", () => {
+    const noMedium = { ...on, allowedEffort: ["low", "high"] as const };
+    const omitted = checkPolicy(request(), noMedium);
+    expect(omitted).toEqual({ allowed: false, disabled: false, errors: [{ path: "settings.effort", message: 'Claude Haiku 5.5\'s default effort "medium" is not allowed here; choose low, high.' }] });
+    expect(checkPolicy(request({ settings: { maxOutputTokens: 10, effort: "low" } }), noMedium)).toEqual({ allowed: true });
+    expect(checkPolicy(request(), on)).toEqual({ allowed: true });
+  });
+
+  it("resolves the effective effort from the request or the model default", () => {
+    const haiku = findModel("claude-haiku-5-5");
+    if (!haiku) throw new Error("missing model");
+    expect(effectiveEffort(request(), haiku)).toBe("medium");
+    expect(effectiveEffort(request({ settings: { maxOutputTokens: 1, effort: "high" } }), haiku)).toBe("high");
+    expect(effectiveEffort(request(), { ...haiku, effort: null })).toBeUndefined();
   });
 
   it("counts code points like Array.from, including unpaired surrogates", () => {

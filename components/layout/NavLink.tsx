@@ -14,6 +14,11 @@ interface NavLinkProps {
   match?: MatchMode;
   /** "primary" for workspace sections, "compact" for the learning-path list. */
   variant?: "primary" | "compact";
+  /**
+   * Set false for links to heavy routes. A sidebar link is on every page, so a prefetched Prompt
+   * Studio would add its client code to every page's background downloads.
+   */
+  prefetch?: false;
 }
 
 const VARIANT_STYLES = {
@@ -34,7 +39,7 @@ const VARIANT_STYLES = {
  * Closes the mobile drawer on click, so the drawer doesn't stay open across navigations
  * (the workspace layout, and its state, persist between pages).
  */
-export function NavLink({ href, children, icon, match = "exact", variant = "primary" }: NavLinkProps) {
+export function NavLink({ href, children, icon, match = "exact", variant = "primary", prefetch }: NavLinkProps) {
   const pathname = usePathname();
   const { close } = useWorkspaceDrawer();
   const isActive = isPathActive(pathname, href, match);
@@ -43,6 +48,7 @@ export function NavLink({ href, children, icon, match = "exact", variant = "prim
   return (
     <Link
       href={href}
+      {...(prefetch === false ? { prefetch: false } : {})}
       onClick={close}
       aria-current={isActive ? "page" : undefined}
       className={`flex items-start rounded-lg focus-visible:outline-2 focus-visible:outline-accent ${styles.base} ${

@@ -697,7 +697,8 @@ export const PT_LESSONS: readonly GuidedLessonContent<TechniqueCourseLessonId>[]
     walkthrough: [
       { snippet: "async-chain-types", line: "export type ModelFn = (request: ModelRequest, signal: AbortSignal) => Promise<string>;", explanation: "Dependency injection with a function type: anything with this shape can stand in for a model." },
       { snippet: "async-chain-types", line: "    super(message, cause === undefined ? undefined : { cause });", explanation: "The standard `cause` option keeps the original error attached for logging and debugging." },
-      { snippet: "run-chain", line: "    return await h.model({ stepId: step.id, prompt: h.prompt(step, input) }, signal);", explanation: "`return await` inside `try` is deliberate: without `await`, a rejection would skip this `catch`." },
+      { snippet: "run-chain", line: "    return await h.model({ stepId: step.id, prompt }, signal);", explanation: "`return await` inside `try` is deliberate: without `await`, a rejection would skip this `catch`." },
+      { snippet: "run-chain", line: '    throw new ChainError("handler-failed", stepId, `The ${name} handler threw an error.`, error);', explanation: "Handlers you pass in (prompt, decide, check) can throw too; their errors are wrapped so callers only ever handle ChainErrors." },
       { snippet: "run-chain", line: "      for (const next of step.steps) current = await runStep(next, current, h, signal, run);", explanation: "Each step waits for the previous one and receives its output." },
       { snippet: "run-chain", line: "          group.abort(error);", explanation: "The first failing branch cancels its siblings; `Promise.all` rejects with that first error." },
       { snippet: "run-chain", line: "      for (let attempt = 1; attempt <= step.maxAttempts; attempt += 1) {", explanation: "A counted loop: it cannot run more than maxAttempts times, and validation has already capped maxAttempts." },

@@ -6,6 +6,7 @@ import {
   FlaskIcon,
   type IconProps,
 } from "@/components/ui/icons";
+import { findWorkspace } from "@/content/workspaces";
 import { isPathActive, type MatchMode } from "./active-path";
 
 /**
@@ -31,6 +32,8 @@ export const workspaceNav: readonly WorkspaceNavItem[] = [
 
 /** Title of the workspace section that owns `pathname`, used by the header. */
 export function getWorkspacePageTitle(pathname: string): string {
+  const workspace = findWorkspace(pathname);
+  if (workspace) return workspace.title;
   const match = workspaceNav.find(
     (item) => item.status === "available" && isPathActive(pathname, item.href, item.match),
   );

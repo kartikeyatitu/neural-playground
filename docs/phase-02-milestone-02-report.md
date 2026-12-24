@@ -39,7 +39,7 @@ TypeScript; every latency is a hypothetical input. Character counts are Unicode 
 - **Injected model.** Every request goes through a `ModelFn = (request, signal) => Promise<string>` passed in by the caller. Tests and lessons pass `createMockModel` (`mock-model.ts`), which returns scripted, hand-written text per step and fails on any request it was not scripted for.
 - **Concurrency.** Parallel groups use `Promise.all`; a shared `AbortController` cancels the remaining branches when one fails.
 - **Routing and refinement.** Routes are decided by a classifier call (counted as a request) or a `decide` handler (code). Refine retries with the check's errors and stops at `maxAttempts`, which counts the first attempt.
-- **Errors.** Every failure is a `ChainError` with a code (`invalid-plan`, `missing-handler`, `aborted`, `model-failed`, `no-route`, `exhausted`), the step id, and the original error as `cause`. An invalid plan is rejected before any request.
+- **Errors.** Every failure is a `ChainError` with a code (`invalid-plan`, `missing-handler`, `handler-failed`, `aborted`, `model-failed`, `no-route`, `exhausted`), the step id, and the original error as `cause`. Errors thrown by the caller's prompt, decide or check handlers are wrapped as `handler-failed` (a review fix). An invalid plan is rejected before any request.
 
 `lib/prompting/async-chain.test.ts` (12 tests) uses Vitest fake timers to check that parallel branches overlap, that a failure cancels siblings, and that cancellation stops a run. The in-browser reference tests cover the synchronous parts only, because the course test runner is synchronous; the lesson says so.
 

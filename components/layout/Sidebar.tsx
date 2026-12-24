@@ -72,6 +72,18 @@ export function Sidebar() {
                     )}
                   </span>
                 </summary>
+                {group.workspaces.length > 0 && (
+                  <ul className="mt-1 flex flex-col gap-1 pl-3" aria-label={`${group.title} workspaces`}>
+                    {group.workspaces.map((workspace) => (
+                      <li key={workspace.href}>
+                        {/* Unnumbered: a shared workspace, not a module. Not prefetched: this link is on every page. */}
+                        <NavLink href={workspace.href} match="prefix" variant="compact" prefetch={false}>
+                          <span>{workspace.title}</span>
+                        </NavLink>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 <ol className="mt-1 flex flex-col gap-1 pl-3">
                   {group.modules.map((module) => (
                     <li key={module.id}>
