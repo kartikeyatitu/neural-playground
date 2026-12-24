@@ -4,7 +4,7 @@ import type { LlmRequest } from "../../../llm/contract";
 import { findModel, type ModelCapabilities } from "../../../llm/models";
 import { effectiveEffort } from "../../../llm/policy";
 import { ProviderError, type ProviderCall } from "../provider";
-import { ANTHROPIC_API_URL, classifyAnthropicError, createAnthropicMessagesApi, createAnthropicProvider, type MessagesApi } from "./anthropic";
+import { ANTHROPIC_API_URL, classifyAnthropicError, createAnthropicMessagesApi, createAnthropicProvider, guardRequests, UnsafeRequestError, type MessagesApi } from "./anthropic";
 
 const HAIKU = findModel("claude-haiku-5-5");
 if (!HAIKU) throw new Error("missing model");
@@ -145,12 +145,40 @@ describe("Anthropic adapter with the real SDK and a fake fetch (no network)", ()
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(seen[0]?.url).toBe(`${ANTHROPIC_API_URL}/v1/messages`);
     const headers = Object.fromEntries(seen[0]?.headers.entries() ?? []);
-    expect(JSON.stringify(headers)).toContain(KEY);
+    expect(headers.authorization).toBe(`Bearer ${KEY}`);
     expect(JSON.stringify(headers)).not.toContain("env-token-should-not-be-used");
     expect(headers["anthropic-version"]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(seen[0]?.body).toEqual({ model: "claude-haiku-5-5", max_tokens: 512, system: "You are a PostgreSQL expert.", messages: [{ role: "user", content: "Retrieve employees in Engineering." }], output_config: { effort: "medium" }, stream: false });
     expect(output).toMatchObject({ providerRequestId: "req_live_shape", usage: { inputTokens: 31, outputTokens: 18 } });
     for (const spy of logs) expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("never lets ANTHROPIC_CUSTOM_HEADERS replace our key or add beta headers: nothing is sent (PR #19 review)", async () => {
+    for (const headers of ["x-api-key: sk-ant-other-workspace", "authorization: Bearer someone-else", "anthropic-beta: some-beta"]) {
+      vi.stubEnv("ANTHROPIC_CUSTOM_HEADERS", headers);
+      const { fetch } = fakeFetch(() => json(MESSAGE));
+      const e = await failure(createAnthropicProvider(createAnthropicMessagesApi(KEY, { fetch })).generate(call()));
+      expect(e.kind, headers).toBe("auth");
+      expect(fetch, headers).not.toHaveBeenCalled();
+    }
+  });
+
+  it("guards the outgoing request: exact endpoint, exactly our Bearer key, no other credential or beta header", async () => {
+    const inner = vi.fn(async () => new Response("{}"));
+    const guarded = guardRequests(KEY, inner);
+    const ok = { headers: { authorization: `Bearer ${KEY}`, "content-type": "application/json" } };
+    await guarded(`${ANTHROPIC_API_URL}/v1/messages`, ok);
+    expect(inner).toHaveBeenCalledTimes(1);
+    const refused: [string, RequestInit][] = [
+      ["https://attacker.example/v1/messages", ok],
+      [`${ANTHROPIC_API_URL}/v1/models`, ok],
+      [`${ANTHROPIC_API_URL}/v1/messages`, { headers: { authorization: "Bearer other" } }],
+      [`${ANTHROPIC_API_URL}/v1/messages`, { headers: { authorization: `Bearer ${KEY}`, "x-api-key": "other" } }],
+      [`${ANTHROPIC_API_URL}/v1/messages`, { headers: { authorization: `Bearer ${KEY}`, "anthropic-beta": "x" } }],
+      [`${ANTHROPIC_API_URL}/v1/messages`, {}],
+    ];
+    for (const [url, init] of refused) await expect(guarded(url, init)).rejects.toBeInstanceOf(UnsafeRequestError);
+    expect(inner).toHaveBeenCalledTimes(1);
   });
 
   it("does not retry overload or rate limits: one attempt, then a classified error", async () => {

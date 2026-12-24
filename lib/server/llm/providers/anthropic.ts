@@ -8,7 +8,10 @@ import "server-only";
  * One non-streaming Messages API call per request: no SDK retries, the request's remaining deadline
  * as the SDK timeout, and the request's abort signal passed through. The SDK client is configured
  * explicitly so nothing in the environment can redirect it (base URL), authenticate it differently
- * (auth tokens, profiles), make it log (ANTHROPIC_LOG) or export traces of prompts.
+ * (auth tokens, profiles), make it log (ANTHROPIC_LOG) or export traces of prompts. The SDK also
+ * merges ANTHROPIC_CUSTOM_HEADERS into every request, which could replace our key; configuration
+ * refuses that variable, and a guard on the outgoing request refuses any request whose target or
+ * credentials are not exactly ours (PR #19 review).
  */
 import Anthropic, { type ClientOptions } from "@anthropic-ai/sdk";
 import { ProviderError, type LlmProvider, type ProviderCall, type ProviderFailure } from "../provider";
@@ -25,11 +28,38 @@ export const ANTHROPIC_API_URL = "https://api.anthropic.com";
 /** A backstop only: every call passes its own, shorter timeout (the request's remaining deadline). */
 const CLIENT_TIMEOUT_MS = 55_000;
 
+type Fetch = NonNullable<ClientOptions["fetch"]>;
+
+/** Thrown by the request guard; nothing is sent. */
+export class UnsafeRequestError extends Error {
+  constructor(reason: string) {
+    super(`Refused to send the Anthropic request: ${reason}.`);
+    this.name = "UnsafeRequestError";
+  }
+}
+
+/**
+ * The last check before bytes leave the server: the request must go to the Messages endpoint, carry
+ * exactly our key (the SDK sends it as a Bearer token), and no other credential or beta header. This
+ * holds whatever headers the environment or a future SDK default tries to add.
+ */
+export function guardRequests(apiKey: string, inner: Fetch): Fetch {
+  return (input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    const headers = new Headers(input instanceof Request ? input.headers : undefined);
+    new Headers(init?.headers).forEach((value, name) => headers.set(name, value));
+    if (url !== `${ANTHROPIC_API_URL}/v1/messages`) return Promise.reject(new UnsafeRequestError("unexpected target"));
+    if (headers.get("authorization") !== `Bearer ${apiKey}` || headers.has("x-api-key")) return Promise.reject(new UnsafeRequestError("unexpected credentials"));
+    if (headers.has("anthropic-beta")) return Promise.reject(new UnsafeRequestError("unexpected beta header"));
+    return inner(input, init);
+  };
+}
+
 /**
  * The real SDK client, created on first use by the production wiring (never at import or build time),
  * with every option that could otherwise come from the environment set explicitly.
  */
-export function createAnthropicMessagesApi(apiKey: string, options: { readonly fetch?: NonNullable<ClientOptions["fetch"]> } = {}): MessagesApi {
+export function createAnthropicMessagesApi(apiKey: string, options: { readonly fetch?: Fetch } = {}): MessagesApi {
   const client = new Anthropic({
     apiKey,
     baseURL: ANTHROPIC_API_URL,
@@ -40,7 +70,8 @@ export function createAnthropicMessagesApi(apiKey: string, options: { readonly f
     logLevel: "off",
     // No OpenTelemetry spans: they can carry prompt and response content.
     openTelemetry: false,
-    ...(options.fetch ? { fetch: options.fetch } : {}),
+    // Every request passes the guard; tests inject a fake fetch behind it.
+    fetch: guardRequests(apiKey, options.fetch ?? ((input, init) => fetch(input, init))),
   });
   return { create: (params, requestOptions) => client.messages.create(params, requestOptions) };
 }
@@ -114,6 +145,9 @@ function byStatus(status: number): ProviderFailure {
  * ProviderError's own message is fixed text, and the client only ever sees the service's wording.
  */
 export function classifyAnthropicError(error: unknown): unknown {
+  // The request guard refused to send: a deployment problem, never retried.
+  const guard = error instanceof UnsafeRequestError ? error : error instanceof Error && error.cause instanceof UnsafeRequestError ? error.cause : null;
+  if (guard) return new ProviderError("auth", "Anthropic request refused before sending.", { cause: guard });
   // APIUserAbortError: our signal aborted (deadline or client). Checked before APIConnectionError.
   if (error instanceof Anthropic.APIUserAbortError) return new ProviderError("cancelled", "Anthropic call aborted.", { cause: error });
   if (error instanceof Anthropic.APIConnectionTimeoutError) return new ProviderError("timeout", "Anthropic call timed out.", { cause: error });

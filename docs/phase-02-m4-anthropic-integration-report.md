@@ -184,14 +184,28 @@ const client = new Anthropic({
   timeout: CLIENT_TIMEOUT_MS,      // backstop; every call passes the request's remaining deadline
   logLevel: "off",                 // otherwise ANTHROPIC_LOG=debug would log requests
   openTelemetry: false,            // spans can carry prompt and response content
-  ...(options.fetch ? { fetch: options.fetch } : {}),  // tests inject a fake fetch; production uses the global one
+  fetch: guardRequests(apiKey, options.fetch ?? ((input, init) => fetch(input, init))),
 });
 ```
+
+**The request guard (PR #19 review).** The SDK merges `ANTHROPIC_CUSTOM_HEADERS` from the environment into
+every request, unconditionally, and those headers take precedence over the configured key. A test reproduced
+an env-supplied `x-api-key` and `authorization` replacing ours, which could bill a different workspace. There
+are two defences now:
+
+- configuration refuses to enable Anthropic while `ANTHROPIC_CUSTOM_HEADERS` is set;
+- `guardRequests` checks every outgoing request before any byte leaves the server. It must go to
+  `https://api.anthropic.com/v1/messages`, carry exactly `Authorization: Bearer <our key>` (how the SDK sends
+  the key), and carry no `x-api-key` or `anthropic-beta` header. Anything else is refused with nothing sent,
+  and classified as `auth` (a deployment problem).
 
 Passing `apiKey` explicitly also stops the SDK from reading `ANTHROPIC_AUTH_TOKEN` or a credentials profile
 (the SDK documents this precedence). A test stubs `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` and
 `ANTHROPIC_LOG=debug` and verifies the request still goes to `https://api.anthropic.com/v1/messages` with our
-key, and that nothing is logged.
+key, and that nothing is logged. The other variables the SDK reads (`ANTHROPIC_PROFILE`, `ANTHROPIC_CONFIG_DIR`,
+the federation and identity-token variables, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_WORKSPACE_ID` and
+`ANTHROPIC_SCOPE`) only matter when no explicit credential is passed, and the guard would refuse any
+credential they produced.
 
 Unused SDK features: streaming, tools, prompt caching, batches, files, beta headers, server-side fallbacks,
 structured outputs, `countTokens`.
@@ -219,7 +233,7 @@ Rules, each enforced by code or a test:
   settings. An API key on its own enables nothing (`runtime.test.ts`).
 - **Preview never executes:** `VERCEL_ENV=preview` disables execution whatever else is set (`env.test.ts`).
 - **Fails closed:** a missing or malformed setting gives "misconfigured", execution off; problems name
-  variables, never values.
+  variables, never values. `ANTHROPIC_CUSTOM_HEADERS` must not be set.
 - **Read at request time:** `readServerConfig()` runs per request; the SDK client is created on the first
   request that needs it, once per key (`resolveProvider`). Builds and unrelated routes never touch credentials.
 - **Never public:** no `NEXT_PUBLIC_` variable exists (boundary test). Next.js inlines only `NEXT_PUBLIC_`
@@ -472,15 +486,15 @@ No monitoring platform was added.
 
 ## 12. Tests
 
-Totals: 2,268 tests in 128 files pass (2,225 on `main`).
+Totals: 2,270 tests in 128 files pass (2,225 on `main`).
 
 | Suite | What it proves |
 | --- | --- |
 | `providers/anthropic-mapping.test.ts` (11) | System, history, model, cap and effort mapping; no sampling, thinking or tools sent; multiple text blocks; thinking hidden; stop reasons; usage present, partial and missing (null, not 0); unexpected model; tool and malformed blocks rejected |
-| `providers/anthropic.test.ts` (7) | One call with the request's signal, remaining deadline and `maxRetries: 0`; refuses calls that bypassed validation before sending; every SDK error class and status classified; Retry-After bounds; real SDK with fake fetch: fixed URL, env overrides ignored, nothing logged, one attempt on 429/500/529, cancellation and SDK timeout |
+| `providers/anthropic.test.ts` (9) | One call with the request's signal, remaining deadline and `maxRetries: 0`; refuses calls that bypassed validation before sending; every SDK error class and status classified; Retry-After bounds; real SDK with fake fetch: fixed URL, Bearer key, env overrides ignored, nothing logged; `ANTHROPIC_CUSTOM_HEADERS` cannot replace the key or add a beta header (nothing sent); the request guard's endpoint and header rules; one attempt on 429/500/529; cancellation and SDK timeout |
 | `service.test.ts` | Zero provider calls for pre-aborted and queued-then-aborted requests; no budget means no call; remaining budget passed; every failure category's code, wording and retry advice; provider message never leaks |
 | `execution.test.ts` | Stalled, slow and aborted uploads; deadline before and during the call; full pipeline with the real adapter and an SDK double: valid requests reach it once, and disabled, preview, unauthorized, cross-site, invalid and disallowed requests never do; overload, throttling, spend-limit and auth errors make one attempt; timeouts and cancellations start no further call and release capacity; global fetch never called |
-| `env.test.ts`, `runtime.test.ts` | Explicit provider selection, key shape, no key in problems, preview disabled, deadline bound; lazy client creation per key without network |
+| `env.test.ts`, `runtime.test.ts` | Explicit provider selection, key shape, no key in problems, `ANTHROPIC_CUSTOM_HEADERS` refused, preview disabled, deadline bound; lazy client creation per key without network |
 | `http.test.ts` | Upload deadline, client abort, broken stream |
 | `transport.test.ts`, `studio-state.test.ts` | Status mapping including timed-out, provider-unavailable and rate-limit source; run ids, snapshot, duplicate prevention, stale detection, announcements, idle statuses |
 | `boundaries.test.ts` | SDK only under providers; routes thin; `maxDuration` equals the deadline bound; no `NEXT_PUBLIC_`; production resolves the provider from configuration |
@@ -491,7 +505,7 @@ Each M3 regression test (seven) fails when run against the previous code.
 
 | Check | Result |
 | --- | --- |
-| `npm run test` | exit 0 · 2,268 tests, 128 files |
+| `npm run test` | exit 0 · 2,270 tests, 128 files |
 | `npm run typecheck` | exit 0 |
 | `npm run lint` | exit 0 |
 | `npm run snippets` | exit 0 · no generated changes |

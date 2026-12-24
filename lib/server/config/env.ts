@@ -175,6 +175,11 @@ function parseProvider(env: Env, problems: string[]): ProviderSettings | null {
     problems.push("ANTHROPIC_API_KEY is missing or malformed.");
     return null;
   }
+  // The SDK adds these headers to every request, and they can replace the key (PR #19 review).
+  if ((env.ANTHROPIC_CUSTOM_HEADERS ?? "").trim() !== "") {
+    problems.push("ANTHROPIC_CUSTOM_HEADERS must not be set: the SDK would add its headers, credentials included, to every request.");
+    return null;
+  }
   return { id: "anthropic", apiKey: key };
 }
 

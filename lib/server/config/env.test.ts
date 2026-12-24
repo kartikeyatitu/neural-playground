@@ -75,7 +75,14 @@ describe("server configuration", () => {
     expect(none.enabled && none.config.provider).toBeNull();
     const anthropic = parseServerConfig({ ...base, LLM_PROVIDER: "anthropic", ANTHROPIC_API_KEY: KEY });
     expect(anthropic.enabled && anthropic.config.provider).toEqual({ id: "anthropic", apiKey: KEY });
-    for (const env of [{ LLM_PROVIDER: "anthropic" }, { LLM_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "short" }, { LLM_PROVIDER: "anthropic", ANTHROPIC_API_KEY: `${KEY} ` }, { LLM_PROVIDER: "openai", ANTHROPIC_API_KEY: KEY }]) {
+    for (const env of [
+      { LLM_PROVIDER: "anthropic" },
+      { LLM_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "short" },
+      { LLM_PROVIDER: "anthropic", ANTHROPIC_API_KEY: `${KEY} ` },
+      { LLM_PROVIDER: "openai", ANTHROPIC_API_KEY: KEY },
+      // The SDK would merge these into every request, and they can replace the key (PR #19 review).
+      { LLM_PROVIDER: "anthropic", ANTHROPIC_API_KEY: KEY, ANTHROPIC_CUSTOM_HEADERS: "x-api-key: sk-ant-other" },
+    ]) {
       const r = parseServerConfig({ ...base, ...env });
       expect(r).toMatchObject({ enabled: false, reason: "misconfigured" });
       if (!r.enabled) expect(r.problems.join(" ")).not.toContain("sk-ant");

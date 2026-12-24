@@ -39,8 +39,9 @@ The design is in `docs/model-integration-architecture.md`.
   are rejected by validation and never shown as available in the Studio. Record the verification date and
   sources for every value; re-verify against the official docs before live execution.
 - Only `lib/server/llm/providers/*` may import a provider SDK (boundary test). The SDK client is created
-  lazily from configuration (`resolveProvider`), with `maxRetries: 0`, a fixed base URL, logging off and no
-  OpenTelemetry; secrets are never `NEXT_PUBLIC_`, logged or returned.
+  lazily from configuration (`resolveProvider`), with `maxRetries: 0`, a fixed base URL, logging off, no
+  OpenTelemetry and `guardRequests` on every outgoing request (exact endpoint, only our Bearer key, no beta
+  headers); `ANTHROPIC_CUSTOM_HEADERS` is refused. Secrets are never `NEXT_PUBLIC_`, logged or returned.
 - A provider runs only when `LLM_PROVIDER` selects it and its key is set; an API key alone enables nothing, and
   `VERCEL_ENV=preview` never executes. Provider responses are untrusted: normalize text blocks only, never show
   thinking, never execute tool calls.
