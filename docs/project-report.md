@@ -487,7 +487,7 @@ scripts/check-figure-layout.mjs  overlap, containment, wrapping and SVG-text aud
   - M1 (contract, capability registry, validation, policy and limiters in `lib/llm/`) merged as PR #15.
   - M2, the Prompt Studio frontend at `/playground/prompt-studio`, merged as PR #16 and live.
   - M3, the secure execution backend (`lib/server/`, `app/api/llm/*`), merged as PR #17 and live, with no provider wired in, so execution is unavailable.
-  - M4A, the Anthropic adapter on `@anthropic-ai/sdk` with the M3 review corrections and the Studio's execution states, implemented on `feature/anthropic-model-integration` and awaiting review; execution stays disabled in every deployment until M4B is approved.
+  - M4A, the Anthropic adapter on `@anthropic-ai/sdk` with the M3 review corrections and the Studio's execution states, merged as PR #19 and live; execution stays disabled in every deployment until M4B is approved.
   - See `docs/model-integration-architecture.md` (§11–§13), `docs/phase-02-m3-secure-backend-report.md` and `docs/phase-02-m4-anthropic-integration-report.md`.
   - 1,972 tests in 104 files; typecheck, lint, `git diff --check`, snippets and build exit 0 (44 static pages; the three new routes static).
   - 35 routes × 3 widths without overflow or console errors; all internal links 200; unknown and upcoming URLs 404; layout checker clean on the new pages and every explorer tab.
