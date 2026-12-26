@@ -37,7 +37,7 @@ export function PromptStudio() {
   const drawerOpener = useRef<HTMLButtonElement>(null);
   const idPrefix = useId();
 
-  // Ask the server whether execution is available. In production during M3 it always says no, so
+  // Ask the server whether execution is available. Until it says yes (and this browser is signed in),
   // Run never sends a request; the Studio never assumes access it has not been told about.
   useEffect(() => {
     let active = true;
@@ -64,15 +64,19 @@ export function PromptStudio() {
   });
 
   const run = () => {
+    // One request at a time: a second Run while one is in flight does nothing (the button is disabled too).
     if (inFlight.current) return;
     focusAfterRun.current = true;
     const plan = planRun(state, POLICY);
+    // The reducer gives this run the id state.nextRunId; the answer is matched to it by that id.
+    const runId = state.nextRunId;
     dispatch({ type: "run", policy: POLICY });
     if (plan.kind === "send") {
       const controller = new AbortController();
       inFlight.current = controller;
+      // plan.body is the snapshot the run recorded: later edits to the draft cannot change what is sent.
       void sendGenerate(plan.body, browserFetch, controller.signal, () => performance.now())
-        .then((outcome) => dispatch({ type: "remote", outcome }))
+        .then((outcome) => dispatch({ type: "remote", runId, outcome }))
         .finally(() => {
           inFlight.current = null;
         });
@@ -107,10 +111,10 @@ export function PromptStudio() {
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-[minmax(0,1.85fr)_minmax(0,1.8fr)_minmax(15rem,1fr)]">
         <div {...tabPanelProps(idPrefix, "messages")} className={`flex min-w-0 flex-col [&>section]:flex-1 ${onMobile("messages")}`}>
-          <MessageEditor state={state} errors={view.errors} dispatch={dispatch} onRun={run} onCancel={cancel} running={view.status === "submitting"} onReset={() => dispatch({ type: "reset", defaultModel: POLICY.defaultModel })} headingId={`${idPrefix}-messages-heading`} />
+          <MessageEditor state={state} errors={view.errors} dispatch={dispatch} onRun={run} onCancel={cancel} running={view.status === "generating"} onReset={() => dispatch({ type: "reset", defaultModel: POLICY.defaultModel })} headingId={`${idPrefix}-messages-heading`} />
         </div>
         <div {...tabPanelProps(idPrefix, "output")} className={`flex min-w-0 flex-col [&>section]:flex-1 ${onMobile("output")}`}>
-          <ResponsePanel state={state} view={view} headingId={`${idPrefix}-response-heading`} onSignIn={onSignIn} />
+          <ResponsePanel state={state} view={view} headingId={`${idPrefix}-response-heading`} onSignIn={onSignIn} onCancel={cancel} />
         </div>
         <div {...tabPanelProps(idPrefix, "settings")} className={`flex min-w-0 flex-col md:max-lg:hidden [&>section]:flex-1 ${onMobile("settings")}`}>
           <ModelSettings state={state} view={view} policy={POLICY} errors={view.errors} dispatch={dispatch} headingId={`${idPrefix}-settings-heading`} />

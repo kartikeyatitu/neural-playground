@@ -17,6 +17,8 @@ export const ERROR_STATUS: Readonly<Record<LlmErrorCode, number>> = {
   disabled: 503,
   "rate-limited": 429,
   busy: 429,
+  // The provider throttled the server's account: the service is temporarily unavailable to everyone.
+  "provider-rate-limited": 503,
   "provider-rejected": 502,
   "provider-unavailable": 502,
   "invalid-provider-response": 502,
@@ -26,10 +28,12 @@ export const ERROR_STATUS: Readonly<Record<LlmErrorCode, number>> = {
   internal: 500,
 };
 
-const RETRYABLE: readonly LlmErrorCode[] = ["rate-limited", "busy", "provider-unavailable", "timeout"];
+const RETRYABLE: readonly LlmErrorCode[] = ["rate-limited", "busy", "provider-rate-limited", "provider-unavailable", "timeout"];
 
-export function llmError(code: LlmErrorCode, message: string, extra: Omit<LlmError, "code" | "message" | "retryable"> = {}): LlmError {
-  return { code, message, retryable: RETRYABLE.includes(code), ...extra };
+/** A contract error. `retryable` follows the code unless the caller knows better (e.g. a provider account problem). */
+export function llmError(code: LlmErrorCode, message: string, extra: Omit<LlmError, "code" | "message" | "retryable"> & { readonly retryable?: boolean } = {}): LlmError {
+  const { retryable, ...rest } = extra;
+  return { code, message, retryable: retryable ?? RETRYABLE.includes(code), ...rest };
 }
 // #endregion
 

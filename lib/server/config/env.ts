@@ -8,6 +8,8 @@ import "server-only";
  *   result is "misconfigured" and execution stays off. Problems name variables, never their values.
  * - Read at request time (readServerConfig), never at import time, so static page builds do not
  *   depend on credentials being present.
+ * - A provider runs only when LLM_PROVIDER names it explicitly and its credential is well formed;
+ *   an API key on its own never enables anything. Preview deployments never execute.
  */
 import { DEFAULT_POLICY, validatePolicy, type RequestPolicy } from "../../llm/policy";
 
@@ -26,8 +28,17 @@ export interface AccessCode {
   readonly expiresAt: number | null;
 }
 
+/** The model provider this deployment may call, with its server-only credential. */
+export interface ProviderSettings {
+  readonly id: "anthropic";
+  /** Never logged, returned or shown; only the provider adapter's SDK client receives it. */
+  readonly apiKey: string;
+}
+
 export interface ServerConfig {
   readonly policy: RequestPolicy;
+  /** null: no provider selected, so execution is unavailable even when enabled. */
+  readonly provider: ProviderSettings | null;
   /** The first key signs new sessions; every listed key can verify. Removing a key revokes its sessions. */
   readonly sessionKeys: readonly SessionKey[];
   readonly accessCodes: readonly AccessCode[];
@@ -42,6 +53,11 @@ export interface ServerConfig {
   readonly instanceRequestsPerMinute: number;
   /** Sign-in attempts per minute per client address. */
   readonly accessAttemptsPerMinute: number;
+  /**
+   * Upload deadline: the most time the request body may take to arrive. It is part of the overall
+   * request deadline (policy.requestTimeoutMs), never added to it.
+   */
+  readonly uploadTimeoutMs: number;
 }
 
 export type ConfigResult =
@@ -56,8 +72,17 @@ export const CONFIG_BOUNDS = {
   maxBodyBytes: { min: 1_024, max: 262_144, fallback: 131_072 },
   instanceRequestsPerMinute: { min: 1, max: 600, fallback: 60 },
   accessAttemptsPerMinute: { min: 1, max: 60, fallback: 5 },
+  uploadTimeoutMs: { min: 1_000, max: 30_000, fallback: 10_000 },
   minSecretBytes: 32,
 } as const;
+
+/**
+ * The platform's limit for POST /api/llm/generate (`maxDuration` in its route file, which must be a
+ * literal; a test keeps the two equal). The request deadline must end well before it, so the server
+ * always answers with its own timeout instead of being cut off by the platform.
+ */
+export const GENERATE_MAX_DURATION_SECONDS = 60;
+export const MAX_REQUEST_DEADLINE_MS = (GENERATE_MAX_DURATION_SECONDS - 5) * 1_000;
 // #endregion
 
 // #region parse-server-config
@@ -130,13 +155,41 @@ function parsePolicy(env: Env, problems: string[]): RequestPolicy {
   // The stream idle timeout cannot exceed the request deadline; while streaming is off it follows it.
   const withIdle: RequestPolicy = { ...policy, streamIdleTimeoutMs: Math.min(policy.streamIdleTimeoutMs, policy.requestTimeoutMs) };
   for (const problem of validatePolicy(withIdle)) problems.push(`Policy: ${problem}`);
+  if (withIdle.requestTimeoutMs > MAX_REQUEST_DEADLINE_MS) problems.push(`LLM_REQUEST_TIMEOUT_MS can be at most ${MAX_REQUEST_DEADLINE_MS}, so the request deadline ends before the platform's ${GENERATE_MAX_DURATION_SECONDS} s limit.`);
   return withIdle;
+}
+
+/**
+ * The selected provider. Empty LLM_PROVIDER: none (execution stays unavailable). "anthropic": needs
+ * ANTHROPIC_API_KEY, checked for shape only (the provider decides whether it is valid).
+ */
+function parseProvider(env: Env, problems: string[]): ProviderSettings | null {
+  const selected = (env.LLM_PROVIDER ?? "").trim();
+  if (selected === "") return null;
+  if (selected !== "anthropic") {
+    problems.push('LLM_PROVIDER must be "anthropic" or empty.');
+    return null;
+  }
+  const key = env.ANTHROPIC_API_KEY ?? "";
+  if (!/^[\x21-\x7e]{20,512}$/.test(key)) {
+    problems.push("ANTHROPIC_API_KEY is missing or malformed.");
+    return null;
+  }
+  // The SDK adds these headers to every request, and they can replace the key (PR #19 review).
+  if ((env.ANTHROPIC_CUSTOM_HEADERS ?? "").trim() !== "") {
+    problems.push("ANTHROPIC_CUSTOM_HEADERS must not be set: the SDK would add its headers, credentials included, to every request.");
+    return null;
+  }
+  return { id: "anthropic", apiKey: key };
 }
 
 /** Pure: the same environment always gives the same result. Secrets never appear in problems. */
 export function parseServerConfig(env: Env): ConfigResult {
+  // Vercel marks preview deployments; they never execute, whatever else is configured.
+  if (env.VERCEL_ENV === "preview") return { enabled: false, reason: "disabled", problems: [] };
   if (env.LLM_ENABLED !== "true") return { enabled: false, reason: "disabled", problems: [] };
   const problems: string[] = [];
+  const provider = parseProvider(env, problems);
   const policy = parsePolicy(env, problems);
   const sessionKeys = parseSessionKeys(env.LLM_SESSION_KEYS, problems);
   const accessCodes = parseAccessCodes(env.LLM_ACCESS_CODES, problems);
@@ -158,6 +211,7 @@ export function parseServerConfig(env: Env): ConfigResult {
   }
   const config: ServerConfig = {
     policy,
+    provider,
     sessionKeys,
     accessCodes: accessCodes.filter((c) => !revokedCodeIds.includes(c.id)),
     revokedCodeIds,
@@ -167,6 +221,7 @@ export function parseServerConfig(env: Env): ConfigResult {
     allowedOrigins,
     instanceRequestsPerMinute: integer(env, "LLM_INSTANCE_REQUESTS_PER_MINUTE", CONFIG_BOUNDS.instanceRequestsPerMinute, problems),
     accessAttemptsPerMinute: integer(env, "LLM_ACCESS_ATTEMPTS_PER_MINUTE", CONFIG_BOUNDS.accessAttemptsPerMinute, problems),
+    uploadTimeoutMs: integer(env, "LLM_UPLOAD_TIMEOUT_MS", CONFIG_BOUNDS.uploadTimeoutMs, problems),
   };
   return problems.length > 0 ? { enabled: false, reason: "misconfigured", problems } : { enabled: true, config };
 }

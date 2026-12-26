@@ -42,7 +42,7 @@ export function ModelSettings({ state, view, policy, errors, dispatch, headingId
         <p aria-labelledby={`${id}-provider-label`} className="flex min-h-10 items-center rounded-lg border border-line bg-canvas px-3 text-sm text-fg">
           Anthropic
         </p>
-        <Help>First adapter only.</Help>
+        <Help>The only provider adapter so far; requests stay provider-neutral.</Help>
       </div>
 
       <div className="flex flex-col gap-1.5">
@@ -59,7 +59,7 @@ export function ModelSettings({ state, view, policy, errors, dispatch, headingId
             );
           })}
         </select>
-        <Help>{`${model ? `${model.tier === "economy" ? "Economy" : "Balanced"} tier. ` : ""}Server allowlist; capabilities verified ${model?.verified.on ?? "—"}.`}</Help>
+        <Help>{`${model ? (model.tier === "economy" ? "Economy tier, recommended for routine experiments. " : "Balanced tier, for harder tasks; costs more per token. ") : ""}Server allowlist; capabilities verified ${model?.verified.on ?? "—"}.`}</Help>
       </div>
 
       <hr className="border-line" />

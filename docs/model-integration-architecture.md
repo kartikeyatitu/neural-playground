@@ -1,12 +1,13 @@
 # Phase 02 · Model Integration Foundation: architecture
 
-**Status (24 December 2026):**
+**Status (25 December 2026):**
 
 - Revision 2. The architecture direction was accepted with eight amendments, and this revision incorporates them and the Figma design review.
 - **M1 is merged** (PR #15): the contract, the capability registry, validation, policy and the bounded limiters, all pure `lib/llm/` code. Two review findings from PR #15 are fixed on `feature/prompt-studio` (see C4 and the Prompting Techniques report).
 - **M2 is merged** (PR #16, live): the Prompt Studio frontend at `/playground/prompt-studio` (§11).
 - **M3 is merged** (PR #17, live with execution disabled): the secure execution backend (§12 and `docs/phase-02-m3-secure-backend-report.md`).
-- Nothing calls a model. No provider SDK is installed and no key exists. The API routes exist, but production wiring has no provider, so they answer "not available" whatever the configuration.
+- **M4A is implemented** on `feature/anthropic-model-integration`, awaiting independent review: the Anthropic adapter on the official SDK, the M3 review corrections and the Studio's execution states (§13 and `docs/phase-02-m4-anthropic-integration-report.md`).
+- Nothing calls a model. No deployment sets `LLM_PROVIDER` or a key, so the API answers "not available". M4B (credentials and one smoke test) needs explicit approval.
 
 Branch: `feature/model-integration-foundation` (from `main` at `97e6c97`). The same branch closes
 Prompting Techniques Milestone 02 (section 10).
@@ -461,7 +462,7 @@ and acceptance criteria. **Implemented** marks M1 code.
 | M1 | Contract and limits | C1–C4, C6 as pure `lib/llm/` modules with tests | No | None | Merged (PR #15); review fixes on `feature/prompt-studio` |
 | M2 | Prompt Studio frontend | C11; the route, sidebar entry and Learning Hub card; all no-network Figma states | No | None | Implemented on `feature/prompt-studio`; awaiting independent review. The draft handoff from Experiments moves to M6 |
 | M3 | Secure server skeleton | C5, C8, C9, and the C10 client. The test provider is injected by tests only and never wired into a route (the earlier "refused in production" idea was replaced by never wiring it) | No | None | Merged (PR #17); live with no provider wired |
-| M4 | Anthropic adapter, non-streaming | C7 `generate`, wiring, the manual smoke test | Yes, after the gate | `@anthropic-ai/sdk` | Dependency approval; §8 checklist verified |
+| M4 | Anthropic adapter, non-streaming | C7 `generate`, wiring, the manual smoke test | Yes, after the gate | `@anthropic-ai/sdk` 1.25.0 | M4A implemented on `feature/anthropic-model-integration` (awaiting review); M4B activation awaits approval and the §8 checklist |
 | M5 | Streaming and cancellation | C7 `stream`, SSE, idle timeout, end-to-end cancel | Yes | None | M4 review |
 | M6 | Curriculum integration and hardening | C12; firewall rule; client-bundle secret check | Yes | None | M5 review |
 
@@ -593,3 +594,26 @@ The full report, with diagrams, excerpts, the threat model and the test evidence
 | Retries in the service | None in M3 | No real provider to retry; M4 honours `maxProviderRetries` inside the deadline |
 | Error codes | Adds `payload-too-large` (413), `unsupported-media-type` (415), `invalid-provider-response` (502); `cancelled` is 499 | The HTTP boundary needed them |
 | Lease released after the response | Released when the provider's work settles (lease expiry as the bound) | Capacity must not be freed while uncancellable work still runs |
+
+## 13. M4A: Anthropic adapter (implemented, `feature/anthropic-model-integration`)
+
+Full report: `docs/phase-02-m4-anthropic-integration-report.md`. Built as designed in C7, with these
+decisions and differences:
+
+- **Files:** `lib/server/llm/providers/anthropic.ts` (SDK client, single call, error classification) and
+  `anthropic-mapping.ts` (pure request and response translation). Only `providers/*` may import the SDK.
+- **Activation:** `LLM_PROVIDER=anthropic` must be set explicitly in addition to `LLM_ENABLED` and the key;
+  `VERCEL_ENV=preview` never executes. `ExecutionDeps.provider` is resolved per request from configuration,
+  and the SDK client is created lazily once per key.
+- **SDK retries off** (`maxRetries: 0`), rather than "at most one retry" from C6: no retry is safe to automate
+  yet, because a timed-out generation may still be billed. `maxProviderRetries` stays in the policy for a
+  later, explicit retry design.
+- **One request deadline** now covers the upload as well (M3 review): an upload deadline within it, the
+  provider gets only the time left, and less than 1 s left means no call.
+- **Errors:** provider-neutral categories (rejected, auth, account, rate-limited, overloaded, unavailable,
+  timeout, cancelled, invalid-response). A new contract code, `provider-rate-limited` (503), separates
+  provider throttling from the application's limits.
+- **Responses:** text blocks only; thinking is never shown; any other block makes the response invalid; the
+  returned model must equal the requested id; usage is null when missing.
+- **Thinking:** `thinking` is omitted, so both models use adaptive thinking (Sonnet 5.6 cannot disable it).
+  `max_tokens` includes thinking tokens.

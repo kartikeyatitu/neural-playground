@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { clientKey, isJsonContentType, isSameOrigin, parseJson, readBoundedText } from "./request";
 import { ERROR_STATUS, errorResponse, jsonResponse, llmError } from "./response";
 
@@ -42,6 +42,53 @@ describe("bounded body reading", () => {
   it("rejects invalid UTF-8", async () => {
     const bad = new Request(URL_, { method: "POST", body: new Uint8Array([0x7b, 0xff, 0x7d]) });
     expect(await readBoundedText(bad, 100)).toMatchObject({ ok: false, code: "invalid-request" });
+  });
+
+  it("abandons a body that does not arrive within the upload deadline, and cancels the stream", async () => {
+    vi.useFakeTimers();
+    try {
+      let cancelled = false;
+      const stalled = new ReadableStream<Uint8Array>({
+        start(c) {
+          c.enqueue(new TextEncoder().encode('{"model":'));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      const pending = readBoundedText(post(stalled), 1_000, { timeoutMs: 5_000 });
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(await pending).toMatchObject({ ok: false, code: "timeout" });
+      expect(cancelled).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(await readBoundedText(post("{}"), 1_000, { timeoutMs: 0 })).toMatchObject({ ok: false, code: "timeout" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops reading when the client cancels, and reports a broken stream without throwing", async () => {
+    const controller = new AbortController();
+    let cancelled = false;
+    const slow = new ReadableStream<Uint8Array>({
+      pull: () => new Promise(() => undefined),
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const pending = readBoundedText(post(slow), 1_000, { signal: controller.signal });
+    controller.abort();
+    expect(await pending).toMatchObject({ ok: false, code: "cancelled" });
+    expect(cancelled).toBe(true);
+    const aborted = new AbortController();
+    aborted.abort();
+    expect(await readBoundedText(post("{}"), 1_000, { signal: aborted.signal })).toMatchObject({ ok: false, code: "cancelled" });
+    const broken = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.error(new Error("connection reset"));
+      },
+    });
+    expect(await readBoundedText(post(broken), 1_000)).toMatchObject({ ok: false, code: "invalid-request" });
   });
 
   it("parses JSON without throwing", () => {

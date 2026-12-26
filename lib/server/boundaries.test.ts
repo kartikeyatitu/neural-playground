@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { GENERATE_MAX_DURATION_SECONDS } from "./config/env";
 
 /** Every source file under `dir`, recursively (tests excluded). */
 function sources(dir: string): { file: string; text: string }[] {
@@ -33,13 +34,19 @@ describe("server-only boundaries", () => {
   it("never wires the test provider into a route or the production dependencies", () => {
     const wired = [...app, ...server.filter((s) => !s.file.endsWith("test-provider.ts"))].filter((s) => /test-provider/.test(s.text)).map((s) => s.file);
     expect(wired).toEqual([]);
-    expect(readFileSync("lib/server/runtime.ts", "utf8")).toMatch(/provider: null,/);
+    // Production resolves the provider from configuration only (see runtime.test.ts).
+    expect(readFileSync("lib/server/runtime.ts", "utf8")).toMatch(/provider: resolveProvider,/);
   });
 
-  it("exposes no NEXT_PUBLIC_ variable and imports no provider SDK", () => {
+  it("exposes no NEXT_PUBLIC_ variable, and imports a provider SDK only in lib/server/llm/providers", () => {
     const all = [...server, ...app, ...clientSide];
     expect(all.filter((s) => /NEXT_PUBLIC_/.test(s.text)).map((s) => s.file)).toEqual([]);
-    expect(all.filter((s) => /from "(@anthropic-ai|openai|@google\/genai)/.test(s.text)).map((s) => s.file)).toEqual([]);
+    const sdkImporters = all.filter((s) => /from "(@anthropic-ai|openai|@google\/genai)/.test(s.text)).map((s) => s.file);
+    expect(sdkImporters.filter((file) => !file.startsWith("lib/server/llm/providers/"))).toEqual([]);
+  });
+
+  it("keeps the generate route's platform limit equal to the one the request deadline is bounded by", () => {
+    expect(readFileSync("app/api/llm/generate/route.ts", "utf8")).toContain(`export const maxDuration = ${GENERATE_MAX_DURATION_SECONDS};`);
   });
 
   it("keeps the API routes thin: they only wire handlers", () => {

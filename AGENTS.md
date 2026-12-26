@@ -26,8 +26,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 The design is in `docs/model-integration-architecture.md`.
 
-- **Exists:** M1 (pure `lib/llm/`), M2 (Prompt Studio) and M3 (secure backend in `lib/server/` and `app/api/llm/*`, no provider wired in).
-- **Until M4 is approved:** no provider SDK, no API keys and no model call. `lib/server/runtime.ts` keeps `provider: null`.
+- **Exists:** M1 (pure `lib/llm/`), M2 (Prompt Studio), M3 (secure backend in `lib/server/` and `app/api/llm/*`) and
+  M4A (Anthropic adapter in `lib/server/llm/providers/`, `@anthropic-ai/sdk` pinned). See `docs/phase-02-m4-anthropic-integration-report.md`.
+- **Until M4B is approved:** no deployment sets `LLM_ENABLED`, `LLM_PROVIDER` or `ANTHROPIC_API_KEY`; no API key is
+  created and no live model call is made. Activation follows the runbook in the M4 report, Production scope only.
 
 - `lib/llm/` M1 modules stay pure: no environment, network, timers or UI imports (`lib/llm/boundaries.test.ts`).
 - Server code lives in `lib/server/`. Every file starts with `import "server-only"`, and only `lib/server/config/env.ts` reads `process.env` (`lib/server/boundaries.test.ts`). Pages, components, `lib/studio` and `lib/llm` never import `lib/server`.
@@ -36,13 +38,20 @@ The design is in `docs/model-integration-architecture.md`.
 - `lib/llm/models.ts` is the single source of truth for model capabilities. Settings a model does not list
   are rejected by validation and never shown as available in the Studio. Record the verification date and
   sources for every value; re-verify against the official docs before live execution.
-- From M4: only `lib/server/llm/providers/*` may import a provider SDK; server modules start with
-  `import "server-only"`; secrets are never `NEXT_PUBLIC_`, logged or returned.
+- Only `lib/server/llm/providers/*` may import a provider SDK (boundary test). The SDK client is created
+  lazily from configuration (`resolveProvider`), with `maxRetries: 0`, a fixed base URL, logging off, no
+  OpenTelemetry and `guardRequests` on every outgoing request (exact endpoint, only our Bearer key, no beta
+  headers); `ANTHROPIC_CUSTOM_HEADERS` is refused. Secrets are never `NEXT_PUBLIC_`, logged or returned.
+- A provider runs only when `LLM_PROVIDER` selects it and its key is set; an API key alone enables nothing, and
+  `VERCEL_ENV=preview` never executes. Provider responses are untrusted: normalize text blocks only, never show
+  thinking, never execute tool calls.
 - `POST /api/llm/generate` checks, in order: method, kill switch and provider, origin, content type,
-  session and revocation, rate limits (per access code, per instance), bounded body, JSON and validation,
-  policy, concurrency lease; the lease is released when the provider's work settles. Authorization
-  lives in the handler pipeline, never in `proxy.ts`.
-- Automatic model fallbacks stay disabled. Provider retries are bounded by the policy and one deadline.
+  session and revocation, rate limits (per access code, per instance), bounded body within the upload
+  deadline, JSON and validation, policy, remaining budget, concurrency lease; the lease is released when the
+  provider's work settles. One request deadline covers upload, validation and the provider call, which gets
+  only the time left. Authorization lives in the handler pipeline, never in `proxy.ts`.
+- Automatic model fallbacks stay disabled. SDK retries are off (`maxRetries: 0`); any future retry is bounded
+  by the policy and the one deadline, and never follows a timeout or cancellation.
 - `LLM_ENABLED` stays off until the live-execution gate in the architecture document is complete.
 - Token usage is copied from the provider, never estimated; latency is measured and labelled with where it
   was measured. Model responses are shown only as live results, never saved into lessons.

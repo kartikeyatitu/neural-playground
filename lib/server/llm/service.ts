@@ -13,7 +13,10 @@ import { llmError } from "../http/response";
 import { ProviderError, type LlmProvider } from "./provider";
 
 // #region service-types
-export type ExecutionResult = { readonly ok: true; readonly response: LlmResponse } | { readonly ok: false; readonly error: LlmError; readonly diagnostic: string };
+export type ExecutionResult =
+  | { readonly ok: true; readonly response: LlmResponse }
+  /** `diagnostic` and `providerRequestId` are for server logs; only `error` reaches the client. */
+  | { readonly ok: false; readonly error: LlmError; readonly diagnostic: string; readonly providerRequestId?: string };
 
 export interface Execution {
   /** Settles at the latest at the deadline, even if the provider ignores cancellation. */
@@ -61,26 +64,50 @@ export function normalizeProviderOutput(raw: unknown, totalMs: number): LlmRespo
 // #endregion
 
 // #region execute-generation
+const timedOut = (): ExecutionResult => ({ ok: false, error: llmError("timeout", "The model did not answer in time."), diagnostic: "deadline" });
+const callerCancelled = (): ExecutionResult => ({ ok: false, error: llmError("cancelled", "The request was cancelled."), diagnostic: "caller-aborted" });
+
+/** Thrown inside the service when an abort arrived before the provider was called; never escapes. */
+class NotStartedError extends Error {}
+
+/** An execution that never reached the provider: nothing to wait for and no capacity held. */
+function notStarted(why: "timeout" | "cancelled"): Execution {
+  return { result: Promise.resolve(notStartedResult(why)), settled: Promise.resolve() };
+}
+
 /**
- * Starts one provider call. The provider receives a signal that aborts on the deadline or when the
- * caller's signal aborts. `result` races the provider against that abort, because Promise.race alone
- * would not stop the losing promise; `settled` tracks the provider's real completion separately.
+ * Starts one provider call with `options.timeoutMs`, the part of the request deadline that is left.
+ * The provider receives a signal that aborts on that deadline or when the caller's signal aborts.
+ * `result` races the provider against that abort, because Promise.race alone would not stop the
+ * losing promise; `settled` tracks the provider's real completion separately.
+ *
+ * A request that is already cancelled, or has no time left, never reaches the provider. The check is
+ * repeated just before the call, because an abort can arrive while the call is queued.
  */
 export function executeGeneration(request: LlmRequest, model: ModelCapabilities, callerSignal: AbortSignal, options: ServiceOptions): Execution {
+  const budgetMs = Math.floor(options.timeoutMs);
+  if (callerSignal.aborted) return notStarted("cancelled");
+  if (!(budgetMs > 0)) return notStarted("timeout");
+
   const controller = new AbortController();
   const started = options.now();
   let reason: "timeout" | "cancelled" | null = null;
+  let invoked = false;
   const abort = (why: "timeout" | "cancelled") => {
     if (reason === null) reason = why;
     controller.abort(new Error(why));
   };
   const onCallerAbort = () => abort("cancelled");
-  const timer = setTimeout(() => abort("timeout"), options.timeoutMs);
-  if (callerSignal.aborted) abort("cancelled");
-  else callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+  const timer = setTimeout(() => abort("timeout"), budgetMs);
+  callerSignal.addEventListener("abort", onCallerAbort, { once: true });
 
   // Promise.resolve().then(...) turns a synchronous throw inside generate() into a rejection.
-  const work = Promise.resolve().then(() => options.provider.generate({ request, model, effort: effectiveEffort(request, model), signal: controller.signal }));
+  const work = Promise.resolve().then(() => {
+    if (controller.signal.aborted) throw new NotStartedError();
+    invoked = true;
+    const timeoutMs = Math.max(1, budgetMs - Math.max(0, Math.round(options.now() - started)));
+    return options.provider.generate({ request, model, effort: effectiveEffort(request, model), signal: controller.signal, timeoutMs });
+  });
   const settled = work.then(
     () => undefined,
     () => undefined,
@@ -92,8 +119,8 @@ export function executeGeneration(request: LlmRequest, model: ModelCapabilities,
 
   const aborted = new Promise<ExecutionResult>((resolve) => {
     const finish = () => {
-      const why = reason ?? "cancelled";
-      resolve(why === "timeout" ? { ok: false, error: llmError("timeout", "The model did not answer in time."), diagnostic: "deadline" } : { ok: false, error: llmError("cancelled", "The request was cancelled."), diagnostic: "caller-aborted" });
+      if (invoked) resolve(reason === "timeout" ? timedOut() : callerCancelled());
+      else resolve(notStartedResult(reason));
     };
     if (controller.signal.aborted) finish();
     else controller.signal.addEventListener("abort", finish, { once: true });
@@ -105,13 +132,54 @@ export function executeGeneration(request: LlmRequest, model: ModelCapabilities,
       return response ? { ok: true, response } : { ok: false, error: llmError("invalid-provider-response", "The model service returned an invalid response."), diagnostic: "invalid-output" };
     },
     (error: unknown): ExecutionResult => {
-      if (reason !== null) return reason === "timeout" ? { ok: false, error: llmError("timeout", "The model did not answer in time."), diagnostic: "deadline" } : { ok: false, error: llmError("cancelled", "The request was cancelled."), diagnostic: "caller-aborted" };
-      if (error instanceof ProviderError) return { ok: false, error: llmError(error.kind === "rejected" ? "provider-rejected" : "provider-unavailable", error.kind === "rejected" ? "The model service rejected the request." : "The model service is unavailable."), diagnostic: `provider-${error.kind}` };
-      return { ok: false, error: llmError("provider-unavailable", "The model service is unavailable."), diagnostic: "provider-unexpected" };
+      if (error instanceof NotStartedError) return notStartedResult(reason);
+      if (reason !== null) return reason === "timeout" ? timedOut() : callerCancelled();
+      return providerFailure(error);
     },
   );
 
   // Whichever settles first wins; a provider that answers after the deadline is ignored.
   return { result: Promise.race([completed, aborted]), settled };
+}
+
+function notStartedResult(reason: "timeout" | "cancelled" | null): ExecutionResult {
+  return reason === "timeout"
+    ? { ok: false, error: llmError("timeout", "The request ran out of time before the model was called."), diagnostic: "deadline-before-start" }
+    : { ok: false, error: llmError("cancelled", "The request was cancelled."), diagnostic: "caller-aborted-before-start" };
+}
+
+// #endregion
+
+// #region provider-failures
+const UNAVAILABLE_HERE = "The model service is not available for this deployment.";
+
+/**
+ * Expected provider failures become contract errors with fixed wording; the provider's own message
+ * never reaches the client. Account and credential problems are not retryable by the user, and the
+ * provider's throttling is told apart from the application's own rate limits.
+ */
+function providerFailure(error: unknown): ExecutionResult {
+  if (!(error instanceof ProviderError)) return { ok: false, error: llmError("provider-unavailable", "The model service is unavailable."), diagnostic: "provider-unexpected" };
+  const id = error.providerRequestId === undefined ? {} : { providerRequestId: error.providerRequestId };
+  const fail = (e: LlmError): ExecutionResult => ({ ok: false, error: e, diagnostic: `provider-${error.kind}`, ...id });
+  switch (error.kind) {
+    case "rejected":
+      return fail(llmError("provider-rejected", "The model service rejected the request."));
+    case "auth":
+    case "account":
+      return fail(llmError("provider-unavailable", UNAVAILABLE_HERE, { retryable: false }));
+    case "rate-limited":
+      return fail(llmError("provider-rate-limited", "The model service is receiving too many requests. Try again shortly.", error.retryAfterMs === undefined ? {} : { retryAfterMs: error.retryAfterMs }));
+    case "overloaded":
+      return fail(llmError("provider-unavailable", "The model service is overloaded. Try again shortly."));
+    case "unavailable":
+      return fail(llmError("provider-unavailable", "The model service is unavailable."));
+    case "timeout":
+      return fail(llmError("timeout", "The model did not answer in time."));
+    case "cancelled":
+      return fail(llmError("cancelled", "The request was cancelled."));
+    case "invalid-response":
+      return fail(llmError("invalid-provider-response", "The model service returned an invalid response."));
+  }
 }
 // #endregion

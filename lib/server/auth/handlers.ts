@@ -25,7 +25,7 @@ export function createSessionHandlers(deps: ExecutionDeps) {
   async function GET(request: Request): Promise<Response> {
     const requestId = deps.requestId();
     const loaded = deps.config();
-    const available = loaded.enabled && deps.provider !== null;
+    const available = loaded.enabled && deps.provider(loaded.config) !== null;
     const signedIn = loaded.enabled && verifySessionToken(readSessionCookie(request.headers.get("cookie")), loaded.config, Math.floor(deps.now() / 1_000)).ok;
     const status: SessionStatus = { executionAvailable: available, signedIn: available && signedIn };
     return jsonResponse(status, 200, requestId);
@@ -34,7 +34,7 @@ export function createSessionHandlers(deps: ExecutionDeps) {
   async function POST(request: Request): Promise<Response> {
     const requestId = deps.requestId();
     const loaded = deps.config();
-    if (!loaded.enabled || deps.provider === null) {
+    if (!loaded.enabled || deps.provider(loaded.config) === null) {
       log(requestId, 503, "disabled");
       return errorResponse(llmError("disabled", "Model execution is not available."), requestId);
     }

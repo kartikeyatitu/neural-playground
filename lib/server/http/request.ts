@@ -6,36 +6,75 @@ import "server-only";
  */
 
 // #region bounded-body
-export type BodyResult = { readonly ok: true; readonly text: string } | { readonly ok: false; readonly code: "payload-too-large" | "invalid-request"; readonly message: string };
+export type BodyResult =
+  | { readonly ok: true; readonly text: string }
+  | { readonly ok: false; readonly code: "payload-too-large" | "invalid-request" | "timeout" | "cancelled"; readonly message: string };
+
+export interface BodyLimits {
+  /** Upload deadline in milliseconds: a body that has not fully arrived by then is abandoned. */
+  readonly timeoutMs?: number;
+  /** The request's own signal: the client disconnected or cancelled. */
+  readonly signal?: AbortSignal;
+}
 
 /**
- * Reads the body as UTF-8 text, consuming at most `maxBytes` bytes from the stream. Content-Length
- * is only used to refuse early when it already declares too much; a missing or understated header
- * cannot get more than `maxBytes` read, because the bytes themselves are counted.
+ * Reads the body as UTF-8 text, consuming at most `maxBytes` bytes from the stream, within the
+ * upload deadline. Content-Length is only used to refuse early when it already declares too much; a
+ * missing or understated header cannot get more than `maxBytes` read, because the bytes themselves
+ * are counted. A slow or stalled body cannot hold the request open: each read races the deadline and
+ * the client's signal, and the stream is cancelled when either wins.
  */
-export async function readBoundedText(request: Request, maxBytes: number): Promise<BodyResult> {
+export async function readBoundedText(request: Request, maxBytes: number, limits: BodyLimits = {}): Promise<BodyResult> {
   const declared = request.headers.get("content-length");
   if (declared !== null) {
     if (!/^\d{1,15}$/.test(declared.trim())) return { ok: false, code: "invalid-request", message: "The Content-Length header is invalid." };
     if (Number(declared) > maxBytes) return { ok: false, code: "payload-too-large", message: `The request body can be at most ${maxBytes} bytes.` };
   }
+  const cancelled: BodyResult = { ok: false, code: "cancelled", message: "The request was cancelled." };
+  const late: BodyResult = { ok: false, code: "timeout", message: "The request body did not arrive in time." };
+  if (limits.signal?.aborted) return cancelled;
+  if (limits.timeoutMs !== undefined && limits.timeoutMs <= 0) return late;
   if (!request.body) return { ok: true, text: "" };
+
   const reader = request.body.getReader();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
+  // Settles with the reason reading must stop; never rejects.
+  const interrupted = new Promise<"timeout" | "cancelled">((resolve) => {
+    if (limits.timeoutMs !== undefined) timer = setTimeout(() => resolve("timeout"), limits.timeoutMs);
+    onAbort = () => resolve("cancelled");
+    limits.signal?.addEventListener("abort", onAbort, { once: true });
+  });
+  // Stop reading and discard the rest; not awaited, because a stalled source may never confirm.
+  const abandon = () => void reader.cancel().catch(() => undefined);
   const chunks: Uint8Array[] = [];
   let total = 0;
   try {
     for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
+      let next: ReadableStreamReadResult<Uint8Array> | "timeout" | "cancelled";
+      try {
+        next = await Promise.race([reader.read(), interrupted]);
+      } catch {
+        // The stream itself failed, typically because the client went away mid-upload.
+        abandon();
+        return limits.signal?.aborted ? cancelled : { ok: false, code: "invalid-request", message: "The request body could not be read." };
+      }
+      if (next === "timeout" || next === "cancelled") {
+        abandon();
+        return next === "timeout" ? late : cancelled;
+      }
+      if (next.done) break;
+      total += next.value.byteLength;
       if (total > maxBytes) {
         // Stop reading: the rest of the stream is never buffered.
-        await reader.cancel();
+        abandon();
         return { ok: false, code: "payload-too-large", message: `The request body can be at most ${maxBytes} bytes.` };
       }
-      chunks.push(value);
+      chunks.push(next.value);
     }
   } finally {
+    clearTimeout(timer);
+    if (onAbort) limits.signal?.removeEventListener("abort", onAbort);
     reader.releaseLock();
   }
   const bytes = new Uint8Array(total);
