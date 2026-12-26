@@ -1,9 +1,10 @@
 # Phase 02 · Milestone M4: Anthropic model integration
 
-**Status:** M4A, implementation and verification, is complete on `feature/anthropic-model-integration`, from `main`
-at `d5df89c` (25 December 2026). Real execution is **disabled in every deployed environment**. No API key exists,
-no spending limit was changed, and no model has been called. M4B (credentials and one authorized smoke test)
-waits for independent review and explicit approval (§15).
+**Status:** M4A is merged as PR #19 (`1c13a0d`, 26 December 2026) and deployed, built on
+`feature/anthropic-model-integration` from `main` at `d5df89c`. Real execution is **disabled in every deployed
+environment**: no deployment sets `LLM_PROVIDER` or a key, and production answers "not available". No API key
+exists, no spending limit was changed, and no model has been called. M4B (credentials and one authorized smoke
+test) needs separate, explicit approval (§15).
 
 ## 1. What changed
 
