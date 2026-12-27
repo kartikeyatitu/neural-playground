@@ -42,6 +42,11 @@ export class UnsafeRequestError extends Error {
  * The last check before bytes leave the server: the request must go to the Messages endpoint, carry
  * exactly our key (the SDK sends it as a Bearer token), and no other credential or beta header. This
  * holds whatever headers the environment or a future SDK default tries to add.
+ *
+ * Redirects are refused (`redirect: "error"`, M4B review). `fetch` follows them by default, and the
+ * checks above only see the first URL: a redirect would re-send the prompt, and on the same origin
+ * the key too, to a URL nobody checked. With "error", a 3xx answer fails the call and no second
+ * request is made; the SDK reports it as a connection error.
  */
 export function guardRequests(apiKey: string, inner: Fetch): Fetch {
   return (input, init) => {
@@ -51,7 +56,7 @@ export function guardRequests(apiKey: string, inner: Fetch): Fetch {
     if (url !== `${ANTHROPIC_API_URL}/v1/messages`) return Promise.reject(new UnsafeRequestError("unexpected target"));
     if (headers.get("authorization") !== `Bearer ${apiKey}` || headers.has("x-api-key")) return Promise.reject(new UnsafeRequestError("unexpected credentials"));
     if (headers.has("anthropic-beta")) return Promise.reject(new UnsafeRequestError("unexpected beta header"));
-    return inner(input, init);
+    return inner(input, { ...init, redirect: "error" });
   };
 }
 
