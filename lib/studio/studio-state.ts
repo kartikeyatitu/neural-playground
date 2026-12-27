@@ -8,7 +8,7 @@
 import { STUDIO_EXAMPLE } from "../../content/prompt-engineering/studio-presets";
 import type { EffortLevel, LlmFieldError, LlmRole, LlmStopReason } from "../llm/contract";
 import { findModel, settingControls, type ModelCapabilities, type SettingControl } from "../llm/models";
-import { checkLimits, codePointLength, effectiveEffort, type RequestPolicy } from "../llm/policy";
+import { checkLimits, codePointLength, DEFAULT_POLICY, effectiveEffort, policyWithLimits, type ExecutionLimits, type RequestPolicy } from "../llm/policy";
 import { parseLlmRequest } from "../llm/validate";
 import { moveItem, removeItem, updateItem } from "../prompting/list-ops";
 import type { ExecutionStatus, RemoteOutcome } from "./transport";
@@ -59,6 +59,11 @@ export interface StudioState {
   readonly nextRunId: number;
   /** What the server said about execution; unavailable until it says otherwise. */
   readonly execution: ExecutionStatus;
+  /**
+   * Shown in Model settings when the draft's settings were changed to fit the server's limits, so the
+   * change is never silent. Cleared when the learner changes a setting.
+   */
+  readonly settingsNotice: string | null;
   readonly announcement: string;
 }
 
@@ -77,7 +82,7 @@ export type StudioAction =
   | { type: "run"; policy: RequestPolicy }
   | { type: "execution"; status: ExecutionStatus }
   | { type: "remote"; runId: number; outcome: RemoteOutcome }
-  | { type: "reset"; defaultModel: string };
+  | { type: "reset" };
 
 export const ROLE_NAMES: Readonly<Record<LlmRole, string>> = { user: "User", assistant: "Assistant" };
 
@@ -93,10 +98,54 @@ export function initialStudioState(defaultModel: string): StudioState {
     maxOutputTokens: STUDIO_EXAMPLE.maxOutputTokens,
     lastRun: null,
     nextRunId: 1,
-    execution: { executionAvailable: false, signedIn: false },
+    execution: { executionAvailable: false, signedIn: false, limits: null },
+    settingsNotice: null,
     announcement: "",
   };
 }
+
+/**
+ * The policy the Studio checks drafts against: the server's published limits when it has sent them,
+ * otherwise the default policy (execution is then unavailable and nothing can be sent anyway). Only
+ * for offering settings and instant feedback; the server checks every request again.
+ */
+export function studioPolicy(execution: ExecutionStatus): RequestPolicy {
+  return execution.limits ? policyWithLimits(DEFAULT_POLICY, execution.limits) : DEFAULT_POLICY;
+}
+
+/**
+ * The effort a draft should hold for a model: the current choice while it is still offered, "model
+ * default" when that default is allowed, otherwise the lowest offered level (the cheapest).
+ */
+function fitEffort(model: ModelCapabilities | null, effort: EffortLevel | null, allowed: readonly EffortLevel[]): EffortLevel | null {
+  if (!model?.effort) return null;
+  const offered = model.effort.levels.filter((l) => allowed.includes(l));
+  if (effort !== null && offered.includes(effort)) return effort;
+  if (offered.includes(model.effort.defaultLevel)) return null;
+  return offered[0] ?? effort;
+}
+
+/**
+ * Fits the draft's settings to published limits: a model the server does not allow becomes its
+ * default model, effort follows fitEffort, and an output cap above the limit is lowered to it. The
+ * messages are never touched, and neither is the last run: what was sent stays exactly as sent.
+ * Returns the changes in words, so the caller can show them.
+ */
+export function fitDraftToLimits(state: StudioState, limits: ExecutionLimits): { readonly state: StudioState; readonly changes: readonly string[] } {
+  const changes: string[] = [];
+  const modelId = limits.allowedModels.includes(state.model) ? state.model : limits.defaultModel;
+  const model = findModel(modelId);
+  if (modelId !== state.model) changes.push(`model ${model?.displayName ?? modelId}`);
+  const effort = fitEffort(model, state.effort, limits.allowedEffort);
+  if (effort !== state.effort) changes.push(effort === null ? "effort: model default" : `effort ${effort}`);
+  const cap = Math.min(limits.maxOutputTokens, model?.maxOutputTokens ?? limits.maxOutputTokens);
+  const typed = state.maxOutputTokens.trim();
+  const tooHigh = /^\d{1,7}$/.test(typed) && Number(typed) > cap;
+  if (tooHigh) changes.push(`maximum output ${cap.toLocaleString("en-US")} tokens`);
+  return { state: { ...state, model: modelId, effort, maxOutputTokens: tooHigh ? String(cap) : state.maxOutputTokens }, changes };
+}
+
+const limitsNotice = (changes: readonly string[]) => (changes.length === 0 ? null : `Adjusted to this server's limits: ${changes.join(", ")}.`);
 // #endregion
 
 // #region studio-request
@@ -199,15 +248,16 @@ export function studioReducer(state: StudioState, action: StudioAction): StudioS
       return { ...state, messages, announcement: from === to ? `Message ${from} cannot move further.` : `Message ${from} moved to position ${to} of ${messages.length}.` };
     }
     case "model": {
-      // A different model may not support the chosen effort: fall back to its default.
+      // A different model may not offer the chosen effort: fall back to its default, or the lowest
+      // level allowed when the default is not.
       const model = findModel(action.model);
-      const keep = state.effort !== null && model?.effort?.levels.includes(state.effort) === true;
-      return { ...state, model: action.model, effort: keep ? state.effort : null, announcement: `Model set to ${model?.displayName ?? action.model}.` };
+      const effort = fitEffort(model, state.effort, studioPolicy(state.execution).allowedEffort);
+      return { ...state, model: action.model, effort, settingsNotice: null, announcement: `Model set to ${model?.displayName ?? action.model}.` };
     }
     case "effort":
-      return { ...state, effort: action.effort, announcement: "" };
+      return { ...state, effort: action.effort, settingsNotice: null, announcement: "" };
     case "maxOutputTokens":
-      return { ...state, maxOutputTokens: action.value, announcement: "" };
+      return { ...state, maxOutputTokens: action.value, settingsNotice: null, announcement: "" };
     case "run": {
       // A second Run while one is in flight is ignored; the button is disabled too.
       if (state.lastRun?.outcome.kind === "generating") return state;
@@ -220,11 +270,24 @@ export function studioReducer(state: StudioState, action: StudioAction): StudioS
       // Only the in-flight run can receive a server outcome; an answer for any other run is dropped.
       if (state.lastRun?.outcome.kind !== "generating" || state.lastRun.id !== action.runId) return state;
       return { ...state, lastRun: { ...state.lastRun, outcome: action.outcome }, execution: action.outcome.kind === "access-required" ? { ...state.execution, signedIn: false } : state.execution, announcement: announceOutcome(action.outcome) };
-    case "execution":
-      return { ...state, execution: action.status, announcement: action.status.signedIn && !state.execution.signedIn ? "Signed in." : state.announcement };
-    case "reset":
+    case "execution": {
+      // New or changed limits fit the draft to them, visibly; the last run (and a run still in
+      // flight) keeps exactly what it sent. Unchanged limits leave the draft alone.
+      const limits = action.status.limits;
+      const changed = limits !== null && JSON.stringify(limits) !== JSON.stringify(state.execution.limits);
+      const fitted = changed ? fitDraftToLimits(state, limits) : { state, changes: [] };
+      const notice = changed ? limitsNotice(fitted.changes) : state.settingsNotice;
+      const said = [action.status.signedIn && !state.execution.signedIn ? "Signed in." : "", changed && notice ? notice : ""].filter((t) => t !== "").join(" ");
+      return { ...fitted.state, execution: action.status, settingsNotice: notice, announcement: said === "" ? state.announcement : said };
+    }
+    case "reset": {
       // Keeps the run counter, so an answer to a run from before the reset can never match.
-      return { ...initialStudioState(action.defaultModel), nextRunId: state.nextRunId, execution: state.execution, announcement: "Example request restored." };
+      const limits = state.execution.limits;
+      const fresh: StudioState = { ...initialStudioState(limits?.defaultModel ?? DEFAULT_POLICY.defaultModel), nextRunId: state.nextRunId, execution: state.execution };
+      const fitted = limits ? fitDraftToLimits(fresh, limits) : { state: fresh, changes: [] };
+      const notice = limitsNotice(fitted.changes);
+      return { ...fitted.state, settingsNotice: notice, announcement: `Example request restored.${notice ? ` ${notice}` : ""}` };
+    }
   }
 }
 // #endregion
@@ -269,6 +332,11 @@ export interface StudioView {
   readonly controls: readonly SettingControl[];
   /** Effort levels offered: the model's levels that the policy allows. */
   readonly effortOptions: readonly EffortLevel[];
+  /** Whether "model default" may be offered: the model's default level is allowed (or still selected). */
+  readonly offerModelDefault: boolean;
+  /** Where the limits come from: the server's published limits, or the Studio's default policy. */
+  readonly limitsSource: "server" | "studio-default";
+  readonly settingsNotice: string | null;
   /** The level that would run, explicit or the model's default. */
   readonly effectiveEffort: EffortLevel | null;
   readonly maxOutputCap: number;
@@ -294,6 +362,9 @@ export function deriveStudioView(state: StudioState, policy: RequestPolicy): Stu
     model,
     controls: model ? settingControls(model) : [],
     effortOptions: model?.effort ? model.effort.levels.filter((l) => policy.allowedEffort.includes(l)) : [],
+    offerModelDefault: model?.effort ? policy.allowedEffort.includes(model.effort.defaultLevel) || state.effort === null : false,
+    limitsSource: state.execution.limits ? "server" : "studio-default",
+    settingsNotice: state.settingsNotice,
     effectiveEffort: parsed.ok && model ? (effectiveEffort(parsed.value, model) ?? null) : (state.effort ?? model?.effort?.defaultLevel ?? null),
     maxOutputCap: Math.min(policy.maxOutputTokens, model?.maxOutputTokens ?? policy.maxOutputTokens),
     inputCharacters: codePointLength(state.system ?? "") + state.messages.reduce((n, m) => n + codePointLength(m.content), 0),

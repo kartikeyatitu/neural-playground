@@ -11,6 +11,7 @@ import "server-only";
  * - A provider runs only when LLM_PROVIDER names it explicitly and its credential is well formed;
  *   an API key on its own never enables anything. Preview deployments never execute.
  */
+import { EFFORT_LEVELS, type EffortLevel } from "../../llm/contract";
 import { DEFAULT_POLICY, validatePolicy, type RequestPolicy } from "../../llm/policy";
 
 // #region server-config-types
@@ -138,10 +139,15 @@ function parsePolicy(env: Env, problems: string[]): RequestPolicy {
   const models = list(env.LLM_ALLOWED_MODELS);
   const num = (name: string, fallback: number) => integer(env, name, { min: 0, max: 1_000_000, fallback }, problems);
   const allowedModels = models.length > 0 ? models : DEFAULT_POLICY.allowedModels;
+  // LLM_ALLOWED_EFFORT narrows the effort levels (e.g. "low"); empty keeps the default list.
+  const efforts = list(env.LLM_ALLOWED_EFFORT);
+  const allowedEffort = efforts.filter((e): e is EffortLevel => EFFORT_LEVELS.some((l) => l === e));
+  if (allowedEffort.length !== efforts.length) problems.push(`LLM_ALLOWED_EFFORT may only list ${EFFORT_LEVELS.join(", ")}.`);
   const policy: RequestPolicy = {
     ...DEFAULT_POLICY,
     enabled: true,
     allowedModels,
+    allowedEffort: efforts.length > 0 ? allowedEffort : DEFAULT_POLICY.allowedEffort,
     defaultModel: allowedModels.includes(DEFAULT_POLICY.defaultModel) ? DEFAULT_POLICY.defaultModel : (allowedModels[0] ?? DEFAULT_POLICY.defaultModel),
     maxOutputTokens: num("LLM_MAX_OUTPUT_TOKENS", DEFAULT_POLICY.maxOutputTokens),
     requestTimeoutMs: num("LLM_REQUEST_TIMEOUT_MS", DEFAULT_POLICY.requestTimeoutMs),

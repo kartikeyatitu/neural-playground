@@ -29,7 +29,7 @@ afterEach(() => vi.useRealTimers());
 describe("/api/llm/session", () => {
   it("reports execution unavailable when disabled or without a provider, and never signed in", async () => {
     for (const h of [handlers({ LLM_ENABLED: "false" }), handlers({}, false)]) {
-      expect(await (await h.GET(new Request(URL_))).json()).toEqual({ executionAvailable: false, signedIn: false });
+      expect(await (await h.GET(new Request(URL_))).json()).toEqual({ executionAvailable: false, signedIn: false, limits: null });
       expect((await h.POST(signIn(CODE))).status).toBe(503);
     }
   });
@@ -43,7 +43,7 @@ describe("/api/llm/session", () => {
     expect(cookie).toMatch(/^np_llm_session=v1\.alice\./);
     for (const flag of ["HttpOnly", "SameSite=Strict", "Path=/api/llm", "Max-Age=7200", "Secure"]) expect(cookie).toContain(flag);
     const token = cookie.split(";")[0] ?? "";
-    expect(await (await h.GET(new Request(URL_, { headers: { cookie: token } }))).json()).toEqual({ executionAvailable: true, signedIn: true });
+    expect(await (await h.GET(new Request(URL_, { headers: { cookie: token } }))).json()).toMatchObject({ executionAvailable: true, signedIn: true });
   });
 
   it("gives the same answer for every wrong code and never sets a cookie", async () => {
@@ -83,3 +83,22 @@ describe("/api/llm/session", () => {
   });
 });
 // #endregion
+
+describe("/api/llm/session published limits", () => {
+  it("publishes the effective request limits, the same before and after sign-in, and nothing secret", async () => {
+    const h = handlers({ LLM_ALLOWED_MODELS: "claude-haiku-5-5", LLM_ALLOWED_EFFORT: "low", LLM_MAX_OUTPUT_TOKENS: "512", LLM_REQUESTS_PER_MINUTE: "5", LLM_BURST: "2" });
+    const limits = { allowedModels: ["claude-haiku-5-5"], defaultModel: "claude-haiku-5-5", allowedEffort: ["low"], maxOutputTokens: 512, maxMessages: 20, maxInputCharacters: 20_000, maxMessageCharacters: 10_000 };
+    const anonymous = await (await h.GET(new Request(URL_))).text();
+    expect(JSON.parse(anonymous)).toEqual({ executionAvailable: true, signedIn: false, limits });
+    const token = cookieOf(await h.POST(signIn(CODE))).split(";")[0] ?? "";
+    expect(await (await h.GET(new Request(URL_, { headers: { cookie: token } }))).json()).toEqual({ executionAvailable: true, signedIn: true, limits });
+    // No secrets, hashes, code ids, throttling or deadlines: only what a request may ask for.
+    const secrets = [ENV.LLM_SESSION_KEYS ?? "", ENV.LLM_ACCESS_CODES ?? "", CODE, "alice"].flatMap((v) => v.split(/[:,]/)).filter((v) => v.length > 3);
+    for (const value of secrets) expect(anonymous).not.toContain(value);
+    expect(anonymous).not.toMatch(/requestsPerMinute|burst|Concurrent|Timeout|enabled/);
+  });
+
+  it("publishes nothing while misconfigured or without a provider", async () => {
+    for (const h of [handlers({ LLM_ALLOWED_EFFORT: "turbo" }), handlers({}, false)]) expect(await (await h.GET(new Request(URL_))).json()).toEqual({ executionAvailable: false, signedIn: false, limits: null });
+  });
+});

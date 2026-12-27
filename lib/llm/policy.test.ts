@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LlmRequest } from "./contract";
 import { findModel, MODEL_REGISTRY, settingControls, worstCaseCostUsd } from "./models";
-import { checkPolicy, codePointLength, DEFAULT_POLICY, effectiveEffort, limiterConfigs, POLICY_CEILINGS, validatePolicy, type RequestPolicy } from "./policy";
+import { checkPolicy, codePointLength, DEFAULT_POLICY, effectiveEffort, executionLimits, limiterConfigs, policyWithLimits, POLICY_CEILINGS, validatePolicy, type RequestPolicy } from "./policy";
 
 const on: RequestPolicy = { ...DEFAULT_POLICY, enabled: true };
 const request = (over: Partial<LlmRequest> = {}): LlmRequest => ({ model: "claude-haiku-5-5", messages: [{ role: "user", content: "hi" }], settings: { maxOutputTokens: 100 }, stream: false, ...over });
@@ -134,3 +134,20 @@ describe("checkPolicy", () => {
   });
 });
 // #endregion
+
+describe("published execution limits", () => {
+  it("publish what a request may ask for, and nothing about throttling or the kill switch", () => {
+    expect(executionLimits({ ...DEFAULT_POLICY, enabled: true })).toEqual({ allowedModels: ["claude-haiku-5-5", "claude-sonnet-5-6"], defaultModel: "claude-haiku-5-5", allowedEffort: ["low", "medium", "high"], maxOutputTokens: 2_048, maxMessages: 20, maxInputCharacters: 20_000, maxMessageCharacters: 10_000 });
+  });
+
+  it("apply on top of a base policy, which keeps its own throttling and switch", () => {
+    const limits = { ...executionLimits(DEFAULT_POLICY), allowedModels: ["claude-haiku-5-5"], allowedEffort: ["low" as const], maxOutputTokens: 512 };
+    const applied = policyWithLimits(DEFAULT_POLICY, { ...limits, requestsPerMinute: 999, enabled: true } as typeof limits);
+    expect(applied).toEqual({ ...DEFAULT_POLICY, allowedModels: ["claude-haiku-5-5"], allowedEffort: ["low"], maxOutputTokens: 512 });
+    expect(validatePolicy(applied)).toEqual([]);
+  });
+
+  it("are refused as a policy when no effort level is allowed", () => {
+    expect(validatePolicy({ ...DEFAULT_POLICY, allowedEffort: [] })).toEqual(["allowedEffort must list at least one level."]);
+  });
+});
