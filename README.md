@@ -58,7 +58,9 @@ Anthropic adapter built on the official `@anthropic-ai/sdk` runs non-streaming r
 provider's actual token usage and the measured duration
 (`docs/phase-02-m4-anthropic-integration-report.md`). It runs only when `LLM_ENABLED=true`,
 `LLM_PROVIDER=anthropic` and a server-only `ANTHROPIC_API_KEY` are all set, never on preview deployments.
-No deployment sets them yet, so execution is unavailable everywhere. Settings are documented in
+No deployment sets them yet, so execution is unavailable everywhere. Activation (M4B) follows
+`docs/phase-02-m4b-activation-report.md`; while execution is available, the Studio offers only the models,
+effort levels and output cap the server publishes. Settings are documented in
 `.env.example` (placeholders only).
 
 No model is called: the builders construct prompts and message lists deterministically in the browser, and
