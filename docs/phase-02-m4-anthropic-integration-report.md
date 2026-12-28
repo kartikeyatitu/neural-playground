@@ -581,6 +581,10 @@ The SDK adds nothing to the browser; the Studio grows by its new states and insp
 
 ## 15. M4B activation requirements and runbook
 
+> **Superseded for activation by `docs/phase-02-m4b-activation-report.md`**, which adds two pre-activation
+> corrections (outbound requests refuse redirects; the Studio follows the server's published limits), the
+> `LLM_ALLOWED_EFFORT` setting, verified pricing, and step-by-step setup. The requirements below still apply.
+
 **Approval gate.** Every item must be verified and approved by the project owner before any key exists:
 
 1. A **dedicated Anthropic workspace** for Neural Playground (not the default workspace).

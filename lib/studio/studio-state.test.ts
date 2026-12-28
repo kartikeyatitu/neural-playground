@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { STUDIO_EXAMPLE } from "../../content/prompt-engineering/studio-presets";
-import { DEFAULT_POLICY } from "../llm/policy";
+import { DEFAULT_POLICY, executionLimits, type ExecutionLimits } from "../llm/policy";
 import { parseLlmRequest } from "../llm/validate";
-import { buildStudioRequest, deriveStudioView, describePath, initialStudioState, planRun, studioReducer, type StudioAction, type StudioState } from "./studio-state";
+import { buildStudioRequest, deriveStudioView, describePath, fitDraftToLimits, initialStudioState, planRun, studioPolicy, studioReducer, type StudioAction, type StudioState } from "./studio-state";
+import type { ExecutionStatus } from "./transport";
 
 const start = () => initialStudioState(DEFAULT_POLICY.defaultModel);
 const apply = (state: StudioState, ...actions: StudioAction[]) => actions.reduce(studioReducer, state);
+/** The default policy's limits, as a server with no overrides publishes them: they change nothing. */
+const DEFAULT_LIMITS = executionLimits(DEFAULT_POLICY);
+/** The proposed M4B activation limits. */
+const M4B_LIMITS: ExecutionLimits = { ...DEFAULT_LIMITS, allowedModels: ["claude-haiku-5-5"], defaultModel: "claude-haiku-5-5", allowedEffort: ["low"], maxOutputTokens: 512 };
+const available = (signedIn: boolean, limits: ExecutionLimits = DEFAULT_LIMITS): ExecutionStatus => ({ executionAvailable: true, signedIn, limits });
 
 // #region tests-studio-state
 describe("Prompt Studio draft and request", () => {
@@ -69,14 +75,14 @@ describe("Prompt Studio reducer", () => {
   });
 
   it("resets to the example", () => {
-    const s = apply(start(), { type: "add" }, { type: "removeSystem" }, { type: "reset", defaultModel: "claude-haiku-5-5" });
+    const s = apply(start(), { type: "add" }, { type: "removeSystem" }, { type: "reset" });
     expect({ ...s, announcement: "" }).toEqual(start());
     expect(s.announcement).toBe("Example request restored.");
   });
 });
 
 describe("Prompt Studio runs", () => {
-  const signedIn = () => apply(start(), { type: "execution", status: { executionAvailable: true, signedIn: true } });
+  const signedIn = () => apply(start(), { type: "execution", status: available(true) });
   const response = { model: "claude-haiku-5-5", text: "SELECT 1;", stopReason: "end" as const, usage: { inputTokens: 31, outputTokens: 18, cacheReadInputTokens: null, cacheWriteInputTokens: null }, timing: { totalMs: 840, timeToFirstTokenMs: null }, providerRequestId: "req_1" };
 
   it("blocks a valid request when execution is unavailable, and produces no response", () => {
@@ -89,8 +95,8 @@ describe("Prompt Studio runs", () => {
 
   it("sends only when the server says execution is available and the browser is signed in", () => {
     expect(planRun(start(), DEFAULT_POLICY)).toEqual({ kind: "local", outcome: { kind: "blocked", reason: "Model execution is not available yet." } });
-    const available = apply(start(), { type: "execution", status: { executionAvailable: true, signedIn: false } });
-    expect(planRun(available, DEFAULT_POLICY)).toEqual({ kind: "local", outcome: { kind: "access-required", message: "Sign in with an access code to run prompts." } });
+    const notSignedIn = apply(start(), { type: "execution", status: available(false) });
+    expect(planRun(notSignedIn, DEFAULT_POLICY)).toEqual({ kind: "local", outcome: { kind: "access-required", message: "Sign in with an access code to run prompts." } });
     expect(planRun(signedIn(), DEFAULT_POLICY)).toEqual({ kind: "send", body: buildStudioRequest(signedIn()) });
   });
 
@@ -116,7 +122,7 @@ describe("Prompt Studio runs", () => {
     // A late duplicate for a run that already finished is ignored.
     expect(apply(done, { type: "remote", runId: 1, outcome: { kind: "cancelled" } })).toBe(done);
     // After a reset, run ids keep counting, so an answer from before the reset can never match.
-    const reset = apply(sending, { type: "reset", defaultModel: "claude-haiku-5-5" });
+    const reset = apply(sending, { type: "reset" });
     expect(reset.nextRunId).toBe(2);
   });
 
@@ -146,7 +152,7 @@ describe("Prompt Studio runs", () => {
   it("drops the signed-in state when the server says access is required", () => {
     const sending = apply(signedIn(), { type: "run", policy: DEFAULT_POLICY });
     const expired = apply(sending, { type: "remote", runId: 1, outcome: { kind: "access-required", message: "Sign in." } });
-    expect(expired.execution).toEqual({ executionAvailable: true, signedIn: false });
+    expect(expired.execution).toEqual(available(false));
   });
 });
 
@@ -162,8 +168,8 @@ describe("Prompt Studio view", () => {
 
   it("says before any run whether a run can execute, needs a sign-in, or cannot execute here", () => {
     expect(deriveStudioView(start(), DEFAULT_POLICY).status).toBe("execution-unavailable");
-    expect(deriveStudioView(apply(start(), { type: "execution", status: { executionAvailable: true, signedIn: false } }), DEFAULT_POLICY).status).toBe("access-required");
-    expect(deriveStudioView(apply(start(), { type: "execution", status: { executionAvailable: true, signedIn: true } }), DEFAULT_POLICY)).toMatchObject({ status: "ready", submittedJson: null });
+    expect(deriveStudioView(apply(start(), { type: "execution", status: available(false) }), DEFAULT_POLICY).status).toBe("access-required");
+    expect(deriveStudioView(apply(start(), { type: "execution", status: available(true) }), DEFAULT_POLICY)).toMatchObject({ status: "ready", submittedJson: null });
   });
 
   it("shows no errors before the first run, and marks the outcome stale once the draft changes", () => {
@@ -194,3 +200,71 @@ describe("Prompt Studio view", () => {
   });
 });
 // #endregion
+
+describe("Prompt Studio and the server's published limits", () => {
+  const response = { model: "claude-haiku-5-5", text: "SELECT 1;", stopReason: "end" as const, usage: { inputTokens: 31, outputTokens: 18, cacheReadInputTokens: null, cacheWriteInputTokens: null }, timing: { totalMs: 840, timeToFirstTokenMs: null }, providerRequestId: "req_1" };
+
+  it("uses the server's limits as its policy once published, and the default policy until then", () => {
+    expect(studioPolicy(start().execution)).toBe(DEFAULT_POLICY);
+    expect(studioPolicy(available(false, M4B_LIMITS))).toEqual({ ...DEFAULT_POLICY, allowedModels: ["claude-haiku-5-5"], allowedEffort: ["low"], maxOutputTokens: 512 });
+  });
+
+  it("fits the draft to stricter limits and says what changed, without touching the messages", () => {
+    const draft = apply(start(), { type: "model", model: "claude-sonnet-5-6" }, { type: "effort", effort: "high" }, { type: "maxOutputTokens", value: "2048" }, { type: "edit", id: "m1", content: "My own question" });
+    const s = apply(draft, { type: "execution", status: available(false, M4B_LIMITS) });
+    expect(s).toMatchObject({ model: "claude-haiku-5-5", effort: "low", maxOutputTokens: "512", messages: draft.messages, system: draft.system });
+    expect(s.settingsNotice).toBe("Adjusted to this server's limits: model Claude Haiku 5.5, effort low, maximum output 512 tokens.");
+    expect(s.announcement).toBe(s.settingsNotice);
+    const view = deriveStudioView(s, studioPolicy(s.execution));
+    expect(view).toMatchObject({ limitsSource: "server", effortOptions: ["low"], offerModelDefault: false, effectiveEffort: "low", maxOutputCap: 512, settingsNotice: s.settingsNotice });
+    expect(planRun(apply(s, { type: "execution", status: available(true, M4B_LIMITS) }), studioPolicy(s.execution))).toMatchObject({ kind: "send", body: { model: "claude-haiku-5-5", settings: { maxOutputTokens: 512, effort: "low" } } });
+  });
+
+  it("changes nothing when the draft already fits, or when the same limits arrive again", () => {
+    expect(apply(start(), { type: "execution", status: available(true) })).toMatchObject({ model: "claude-haiku-5-5", effort: null, maxOutputTokens: "1024", settingsNotice: null, announcement: "Signed in." });
+    const fitted = apply(start(), { type: "execution", status: available(false, M4B_LIMITS) });
+    const edited = apply(fitted, { type: "maxOutputTokens", value: "300" });
+    expect(edited.settingsNotice).toBeNull();
+    const again = apply(edited, { type: "execution", status: available(true, M4B_LIMITS) });
+    expect(again).toMatchObject({ maxOutputTokens: "300", effort: "low", settingsNotice: null, announcement: "Signed in." });
+  });
+
+  it("leaves typed text that is not a number for validation to report", () => {
+    const { state, changes } = fitDraftToLimits(apply(start(), { type: "maxOutputTokens", value: "lots" }), M4B_LIMITS);
+    expect(state.maxOutputTokens).toBe("lots");
+    expect(changes).toEqual(["effort low"]);
+  });
+
+  it("never modifies a run in flight or its submitted request when the limits change", () => {
+    const sending = apply(start(), { type: "execution", status: available(true) }, { type: "effort", effort: "medium" }, { type: "run", policy: DEFAULT_POLICY });
+    const submitted = sending.lastRun?.requestJson;
+    expect(submitted).toContain('"effort": "medium"');
+    const narrowed = apply(sending, { type: "execution", status: available(true, M4B_LIMITS) });
+    expect(narrowed.lastRun).toEqual(sending.lastRun);
+    expect(narrowed.effort).toBe("low");
+    // The answer still belongs to the run that was sent, and the view shows the draft has moved on.
+    const done = apply(narrowed, { type: "remote", runId: 1, outcome: { kind: "completed", response, clientMs: 900 } });
+    expect(done.lastRun?.requestJson).toBe(submitted);
+    expect(deriveStudioView(done, studioPolicy(done.execution))).toMatchObject({ status: "completed", stale: true, submittedJson: submitted });
+  });
+
+  it("keeps the draft as it is when execution becomes unavailable", () => {
+    const fitted = apply(start(), { type: "execution", status: available(true, M4B_LIMITS) });
+    const off = apply(fitted, { type: "execution", status: { executionAvailable: false, signedIn: false, limits: null } });
+    expect(off).toMatchObject({ model: fitted.model, effort: fitted.effort, maxOutputTokens: fitted.maxOutputTokens, settingsNotice: fitted.settingsNotice });
+    expect(deriveStudioView(off, studioPolicy(off.execution)).limitsSource).toBe("studio-default");
+  });
+
+  it("chooses the lowest allowed effort when a model's default is not allowed", () => {
+    const narrowed = apply(start(), { type: "execution", status: available(true, { ...DEFAULT_LIMITS, allowedEffort: ["low", "high"] }) });
+    expect(narrowed.effort).toBe("low");
+    expect(apply(narrowed, { type: "effort", effort: "high" }, { type: "model", model: "claude-sonnet-5-6" }).effort).toBe("high");
+    expect(apply(narrowed, { type: "effort", effort: null }, { type: "model", model: "claude-sonnet-5-6" }).effort).toBe("low");
+  });
+
+  it("restores the example fitted to the server's limits", () => {
+    const s = apply(start(), { type: "execution", status: available(true, M4B_LIMITS) }, { type: "edit", id: "m1", content: "x" }, { type: "reset" });
+    expect(s).toMatchObject({ model: "claude-haiku-5-5", effort: "low", maxOutputTokens: "512", messages: [{ id: "m1", role: "user", content: STUDIO_EXAMPLE.user }] });
+    expect(s.announcement).toBe("Example request restored. Adjusted to this server's limits: effort low, maximum output 512 tokens.");
+  });
+});

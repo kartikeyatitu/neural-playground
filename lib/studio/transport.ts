@@ -3,7 +3,9 @@
  * mapped to a Studio outcome in plain unit tests. Runs in the browser: it never sees a secret (the
  * session is an HttpOnly cookie the browser attaches by itself) and imports nothing server-only.
  */
-import type { LlmFieldError, LlmResponse, LlmStopReason } from "../llm/contract";
+import { EFFORT_LEVELS, type EffortLevel, type LlmFieldError, type LlmResponse, type LlmStopReason } from "../llm/contract";
+import { findModel } from "../llm/models";
+import { DEFAULT_POLICY, policyWithLimits, validatePolicy, type ExecutionLimits } from "../llm/policy";
 
 // #region studio-transport
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -11,7 +13,11 @@ export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 export interface ExecutionStatus {
   readonly executionAvailable: boolean;
   readonly signedIn: boolean;
+  /** The server's published limits; present exactly when execution is available. */
+  readonly limits: ExecutionLimits | null;
 }
+
+const UNAVAILABLE_STATUS: ExecutionStatus = { executionAvailable: false, signedIn: false, limits: null };
 
 /**
  * Outcomes of a request that left the browser (local validation outcomes live in studio-state).
@@ -62,16 +68,46 @@ function responseOf(body: unknown): LlmResponse | null {
   };
 }
 
-/** GET /api/llm/session. Any failure means "not available": the Studio never assumes access. */
+const positiveInt = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 1;
+const strings = (v: unknown): readonly string[] | null => (Array.isArray(v) && v.every((x) => typeof x === "string") ? v : null);
+
+/**
+ * Published limits, checked field by field: every model must be in this build's registry, every
+ * effort level known, every size a positive whole number, and the result a valid policy. Anything
+ * else is null, and the status is then treated as unavailable rather than guessed.
+ */
+export function parseExecutionLimits(value: unknown): ExecutionLimits | null {
+  if (!isRecord(value)) return null;
+  const models = strings(value.allowedModels);
+  const efforts = strings(value.allowedEffort);
+  const { defaultModel, maxOutputTokens, maxMessages, maxInputCharacters, maxMessageCharacters } = value;
+  if (!models || !efforts || typeof defaultModel !== "string") return null;
+  if (!positiveInt(maxOutputTokens) || !positiveInt(maxMessages) || !positiveInt(maxInputCharacters) || !positiveInt(maxMessageCharacters)) return null;
+  if (!models.every((id) => findModel(id) !== null)) return null;
+  const allowedEffort = efforts.filter((e): e is EffortLevel => EFFORT_LEVELS.some((l) => l === e));
+  if (allowedEffort.length !== efforts.length) return null;
+  const limits: ExecutionLimits = { allowedModels: [...models], defaultModel, allowedEffort, maxOutputTokens, maxMessages, maxInputCharacters, maxMessageCharacters };
+  return validatePolicy(policyWithLimits(DEFAULT_POLICY, limits)).length === 0 ? limits : null;
+}
+
+/**
+ * GET /api/llm/session. Any failure means "not available": the Studio never assumes access. An
+ * "available" answer without valid limits is treated as unavailable too, so the Studio never offers
+ * settings it could not check.
+ */
 export async function fetchExecutionStatus(fetchFn: Fetch): Promise<ExecutionStatus> {
   try {
     const r = await fetchFn("/api/llm/session", { method: "GET", credentials: "same-origin", cache: "no-store" });
     const body: unknown = r.ok ? await r.json() : null;
-    if (isRecord(body) && typeof body.executionAvailable === "boolean" && typeof body.signedIn === "boolean") return { executionAvailable: body.executionAvailable, signedIn: body.signedIn };
+    if (isRecord(body) && typeof body.executionAvailable === "boolean" && typeof body.signedIn === "boolean") {
+      if (!body.executionAvailable) return UNAVAILABLE_STATUS;
+      const limits = parseExecutionLimits(body.limits);
+      if (limits) return { executionAvailable: true, signedIn: body.signedIn, limits };
+    }
   } catch {
     // Offline or blocked: treat as unavailable.
   }
-  return { executionAvailable: false, signedIn: false };
+  return UNAVAILABLE_STATUS;
 }
 
 /** POST /api/llm/session with an access code. The code is sent once and never stored by the Studio. */

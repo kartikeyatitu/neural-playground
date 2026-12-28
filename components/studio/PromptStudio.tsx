@@ -3,7 +3,7 @@
 import { useEffect, useId, useReducer, useRef, useState } from "react";
 import { LiveRegion } from "@/components/experiments/prompting-techniques/ui";
 import { DEFAULT_POLICY } from "@/lib/llm/policy";
-import { deriveStudioView, initialStudioState, planRun, studioReducer } from "@/lib/studio/studio-state";
+import { deriveStudioView, initialStudioState, planRun, studioPolicy, studioReducer } from "@/lib/studio/studio-state";
 import { fetchExecutionStatus, sendGenerate, signIn, type Fetch } from "@/lib/studio/transport";
 import { MessageEditor } from "./MessageEditor";
 import { ModelSettings } from "./ModelSettings";
@@ -11,8 +11,6 @@ import { RequestInspector } from "./RequestInspector";
 import { ResponsePanel } from "./ResponsePanel";
 import { secondaryButtonClass, tabPanelProps, Tabs, type TabItem } from "./ui";
 
-/** Limits the Studio checks locally for instant feedback; the server applies its own policy again. */
-const POLICY = DEFAULT_POLICY;
 const browserFetch: Fetch = (input, init) => fetch(input, init);
 
 type MobileTab = "messages" | "output" | "settings";
@@ -30,8 +28,11 @@ const MOBILE_TABS: readonly TabItem<MobileTab>[] = [
  * State lives in one reducer, so switching layouts or tabs never loses the draft.
  */
 export function PromptStudio() {
-  const [state, dispatch] = useReducer(studioReducer, POLICY.defaultModel, initialStudioState);
-  const view = deriveStudioView(state, POLICY);
+  const [state, dispatch] = useReducer(studioReducer, DEFAULT_POLICY.defaultModel, initialStudioState);
+  // Limits the Studio checks locally for instant feedback: the server's published limits once it has
+  // sent them. The server applies its full policy to every request again.
+  const policy = studioPolicy(state.execution);
+  const view = deriveStudioView(state, policy);
   const [mobileTab, setMobileTab] = useState<MobileTab>("messages");
   const drawer = useRef<HTMLDialogElement>(null);
   const drawerOpener = useRef<HTMLButtonElement>(null);
@@ -39,13 +40,16 @@ export function PromptStudio() {
 
   // Ask the server whether execution is available. Until it says yes (and this browser is signed in),
   // Run never sends a request; the Studio never assumes access it has not been told about.
-  useEffect(() => {
-    let active = true;
-    void fetchExecutionStatus(browserFetch).then((status) => {
-      if (active) dispatch({ type: "execution", status });
+  const mounted = useRef(true);
+  const refreshStatus = () =>
+    fetchExecutionStatus(browserFetch).then((status) => {
+      if (mounted.current) dispatch({ type: "execution", status });
     });
+  useEffect(() => {
+    mounted.current = true;
+    void refreshStatus();
     return () => {
-      active = false;
+      mounted.current = false;
     };
   }, []);
 
@@ -67,16 +71,21 @@ export function PromptStudio() {
     // One request at a time: a second Run while one is in flight does nothing (the button is disabled too).
     if (inFlight.current) return;
     focusAfterRun.current = true;
-    const plan = planRun(state, POLICY);
+    const plan = planRun(state, policy);
     // The reducer gives this run the id state.nextRunId; the answer is matched to it by that id.
     const runId = state.nextRunId;
-    dispatch({ type: "run", policy: POLICY });
+    dispatch({ type: "run", policy });
     if (plan.kind === "send") {
       const controller = new AbortController();
       inFlight.current = controller;
       // plan.body is the snapshot the run recorded: later edits to the draft cannot change what is sent.
       void sendGenerate(plan.body, browserFetch, controller.signal, () => performance.now())
-        .then((outcome) => dispatch({ type: "remote", runId, outcome }))
+        .then((outcome) => {
+          dispatch({ type: "remote", runId, outcome });
+          // A rejection or an unavailable server may mean the server's policy changed (a redeploy):
+          // ask again, so the settings offered match it. The run keeps what it sent.
+          if (outcome.kind === "rejected" || outcome.kind === "unavailable") void refreshStatus();
+        })
         .finally(() => {
           inFlight.current = null;
         });
@@ -89,7 +98,7 @@ export function PromptStudio() {
   const onSignIn = async (code: string): Promise<string | null> => {
     const result = await signIn(code, browserFetch);
     if (!result.ok) return result.message;
-    dispatch({ type: "execution", status: await fetchExecutionStatus(browserFetch) });
+    await refreshStatus();
     return null;
   };
   const onMobile = (tab: MobileTab) => (tab === mobileTab ? "" : "max-md:hidden");
@@ -111,18 +120,18 @@ export function PromptStudio() {
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-[minmax(0,1.85fr)_minmax(0,1.8fr)_minmax(15rem,1fr)]">
         <div {...tabPanelProps(idPrefix, "messages")} className={`flex min-w-0 flex-col [&>section]:flex-1 ${onMobile("messages")}`}>
-          <MessageEditor state={state} errors={view.errors} dispatch={dispatch} onRun={run} onCancel={cancel} running={view.status === "generating"} onReset={() => dispatch({ type: "reset", defaultModel: POLICY.defaultModel })} headingId={`${idPrefix}-messages-heading`} />
+          <MessageEditor state={state} errors={view.errors} dispatch={dispatch} onRun={run} onCancel={cancel} running={view.status === "generating"} onReset={() => dispatch({ type: "reset" })} headingId={`${idPrefix}-messages-heading`} />
         </div>
         <div {...tabPanelProps(idPrefix, "output")} className={`flex min-w-0 flex-col [&>section]:flex-1 ${onMobile("output")}`}>
           <ResponsePanel state={state} view={view} headingId={`${idPrefix}-response-heading`} onSignIn={onSignIn} onCancel={cancel} />
         </div>
         <div {...tabPanelProps(idPrefix, "settings")} className={`flex min-w-0 flex-col md:max-lg:hidden [&>section]:flex-1 ${onMobile("settings")}`}>
-          <ModelSettings state={state} view={view} policy={POLICY} errors={view.errors} dispatch={dispatch} headingId={`${idPrefix}-settings-heading`} />
+          <ModelSettings state={state} view={view} policy={policy} errors={view.errors} dispatch={dispatch} headingId={`${idPrefix}-settings-heading`} />
         </div>
       </div>
 
       <div className={onMobile("output")}>
-        <RequestInspector state={state} view={view} policy={POLICY} />
+        <RequestInspector state={state} view={view} policy={policy} />
       </div>
 
       {/* Tablet drawer. A native modal dialog keeps focus inside and closes on Escape; onClose returns focus to the button explicitly. */}
@@ -141,7 +150,7 @@ export function PromptStudio() {
               Close
             </button>
           </div>
-          <ModelSettings state={state} view={view} policy={POLICY} errors={view.errors} dispatch={dispatch} headingId={`${idPrefix}-drawer-heading`} />
+          <ModelSettings state={state} view={view} policy={policy} errors={view.errors} dispatch={dispatch} headingId={`${idPrefix}-drawer-heading`} />
         </div>
       </dialog>
     </div>

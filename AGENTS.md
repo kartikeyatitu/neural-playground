@@ -29,7 +29,7 @@ The design is in `docs/model-integration-architecture.md`.
 - **Exists:** M1 (pure `lib/llm/`), M2 (Prompt Studio), M3 (secure backend in `lib/server/` and `app/api/llm/*`) and
   M4A (Anthropic adapter in `lib/server/llm/providers/`, `@anthropic-ai/sdk` pinned). See `docs/phase-02-m4-anthropic-integration-report.md`.
 - **Until M4B is approved:** no deployment sets `LLM_ENABLED`, `LLM_PROVIDER` or `ANTHROPIC_API_KEY`; no API key is
-  created and no live model call is made. Activation follows the runbook in the M4 report, Production scope only.
+  created and no live model call is made. Activation follows `docs/phase-02-m4b-activation-report.md`, Production scope only.
 
 - `lib/llm/` M1 modules stay pure: no environment, network, timers or UI imports (`lib/llm/boundaries.test.ts`).
 - Server code lives in `lib/server/`. Every file starts with `import "server-only"`, and only `lib/server/config/env.ts` reads `process.env` (`lib/server/boundaries.test.ts`). Pages, components, `lib/studio` and `lib/llm` never import `lib/server`.
@@ -41,7 +41,10 @@ The design is in `docs/model-integration-architecture.md`.
 - Only `lib/server/llm/providers/*` may import a provider SDK (boundary test). The SDK client is created
   lazily from configuration (`resolveProvider`), with `maxRetries: 0`, a fixed base URL, logging off, no
   OpenTelemetry and `guardRequests` on every outgoing request (exact endpoint, only our Bearer key, no beta
-  headers); `ANTHROPIC_CUSTOM_HEADERS` is refused. Secrets are never `NEXT_PUBLIC_`, logged or returned.
+  headers, `redirect: "error"`); `ANTHROPIC_CUSTOM_HEADERS` is refused. Secrets are never `NEXT_PUBLIC_`, logged or returned.
+- The Studio offers only what the server allows: `GET /api/llm/session` publishes `ExecutionLimits` (never
+  secrets or throttling) while execution is available, and the Studio fits its draft to them visibly. These
+  limits are for the UI only; the server checks every request against its full policy.
 - A provider runs only when `LLM_PROVIDER` selects it and its key is set; an API key alone enables nothing, and
   `VERCEL_ENV=preview` never executes. Provider responses are untrusted: normalize text blocks only, never show
   thinking, never execute tool calls.

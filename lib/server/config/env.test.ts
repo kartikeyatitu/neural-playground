@@ -52,6 +52,8 @@ describe("server configuration", () => {
       { ...base, LLM_REQUESTS_PER_MINUTE: "abc" },
       { ...base, LLM_MAX_OUTPUT_TOKENS: "999999" },
       { ...base, LLM_ALLOWED_MODELS: "gpt-unknown" },
+      { ...base, LLM_ALLOWED_EFFORT: "turbo" },
+      { ...base, LLM_ALLOWED_EFFORT: "low,LOW" },
       { ...base, LLM_SESSIONS_VALID_AFTER: "yesterday" },
       { ...base, LLM_UPLOAD_TIMEOUT_MS: "500" },
       // The request deadline must end before the platform's 60 s limit for the route.
@@ -100,3 +102,25 @@ describe("server configuration", () => {
   });
 });
 // #endregion
+
+describe("effort allowlist (LLM_ALLOWED_EFFORT)", () => {
+  it("narrows the effort levels, keeps the default list when empty, and names the variable when invalid", () => {
+    const policyOf = (value: string | undefined) => {
+      const r = parseServerConfig({ ...base, LLM_ALLOWED_EFFORT: value });
+      return r.enabled ? r.config.policy.allowedEffort : r.problems;
+    };
+    expect(policyOf("low")).toEqual(["low"]);
+    expect(policyOf(" low , high ")).toEqual(["low", "high"]);
+    expect(policyOf(undefined)).toEqual(DEFAULT_POLICY.allowedEffort);
+    expect(policyOf("")).toEqual(DEFAULT_POLICY.allowedEffort);
+    expect(policyOf("low,turbo")).toContain("LLM_ALLOWED_EFFORT may only list low, medium, high, xhigh, max.");
+  });
+
+  it("accepts the proposed M4B activation configuration", () => {
+    const r = parseServerConfig({ ...base, LLM_ALLOWED_MODELS: "claude-haiku-5-5", LLM_ALLOWED_EFFORT: "low", LLM_MAX_OUTPUT_TOKENS: "512", LLM_REQUESTS_PER_MINUTE: "5", LLM_BURST: "2", LLM_INSTANCE_REQUESTS_PER_MINUTE: "20", LLM_MAX_CONCURRENT_PER_SESSION: "1", LLM_SESSION_TTL_SECONDS: "7200" });
+    expect(r.enabled).toBe(true);
+    if (!r.enabled) return;
+    expect(r.config.policy).toMatchObject({ allowedModels: ["claude-haiku-5-5"], defaultModel: "claude-haiku-5-5", allowedEffort: ["low"], maxOutputTokens: 512, requestsPerMinute: 5, burst: 2, maxConcurrentPerSession: 1, streamingEnabled: false });
+    expect(r.config).toMatchObject({ instanceRequestsPerMinute: 20, sessionTtlSeconds: 7_200 });
+  });
+});

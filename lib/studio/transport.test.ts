@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fetchExecutionStatus, sendGenerate, signIn, type Fetch } from "./transport";
+import { fetchExecutionStatus, parseExecutionLimits, sendGenerate, signIn, type Fetch } from "./transport";
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
 const fixed = (response: Response | Error): Fetch => async () => {
@@ -14,10 +14,44 @@ const now = (() => {
 const error = (code: string, message: string, extra: Record<string, unknown> = {}) => ({ error: { code, message, retryable: false, requestId: "r", ...extra } });
 
 // #region tests-transport
+const LIMITS = { allowedModels: ["claude-haiku-5-5"], defaultModel: "claude-haiku-5-5", allowedEffort: ["low"], maxOutputTokens: 512, maxMessages: 20, maxInputCharacters: 20_000, maxMessageCharacters: 10_000 };
+const OFF = { executionAvailable: false, signedIn: false, limits: null };
+
 describe("execution status", () => {
-  it("reads the server's status and treats any failure as unavailable", async () => {
-    expect(await fetchExecutionStatus(fixed(json({ executionAvailable: true, signedIn: false })))).toEqual({ executionAvailable: true, signedIn: false });
-    for (const f of [fixed(json({ executionAvailable: "yes" })), fixed(json({}, 500)), fixed(new TypeError("offline"))]) expect(await fetchExecutionStatus(f)).toEqual({ executionAvailable: false, signedIn: false });
+  it("reads the server's status and limits, and treats any failure as unavailable", async () => {
+    expect(await fetchExecutionStatus(fixed(json({ executionAvailable: true, signedIn: false, limits: LIMITS })))).toEqual({ executionAvailable: true, signedIn: false, limits: LIMITS });
+    for (const f of [fixed(json({ executionAvailable: "yes" })), fixed(json({}, 500)), fixed(new TypeError("offline"))]) expect(await fetchExecutionStatus(f)).toEqual(OFF);
+  });
+
+  it("treats an available status without valid limits as unavailable, never guessing them", async () => {
+    for (const limits of [undefined, null, {}, { ...LIMITS, allowedModels: [] }]) expect(await fetchExecutionStatus(fixed(json({ executionAvailable: true, signedIn: true, limits })))).toEqual(OFF);
+  });
+
+  it("ignores limits on an unavailable status", async () => {
+    expect(await fetchExecutionStatus(fixed(json({ executionAvailable: false, signedIn: false, limits: LIMITS })))).toEqual(OFF);
+  });
+});
+
+describe("published limits", () => {
+  it("accepts limits that form a valid policy, keeping only the known fields", () => {
+    expect(parseExecutionLimits({ ...LIMITS, apiKey: "sk-should-not-survive", requestsPerMinute: 5 })).toEqual(LIMITS);
+  });
+
+  it("rejects unknown models and levels, sizes that are not positive whole numbers, and inconsistent limits", () => {
+    const bad: Record<string, unknown>[] = [
+      { allowedModels: ["gpt-unknown"] },
+      { allowedModels: "claude-haiku-5-5" },
+      { defaultModel: "claude-sonnet-5-6" },
+      { allowedEffort: ["turbo"] },
+      { allowedEffort: [] },
+      { maxOutputTokens: 0 },
+      { maxOutputTokens: 512.5 },
+      { maxOutputTokens: "512" },
+      { maxOutputTokens: 1_000_000 },
+      { maxMessageCharacters: 30_000 },
+    ];
+    for (const change of bad) expect(parseExecutionLimits({ ...LIMITS, ...change }), JSON.stringify(change)).toBeNull();
+    for (const value of [null, [], "limits", 42]) expect(parseExecutionLimits(value)).toBeNull();
   });
 });
 

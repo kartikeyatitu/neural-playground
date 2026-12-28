@@ -20,10 +20,11 @@ function Help({ id, children, tone = "muted" }: { id?: string; children: string;
 }
 
 /**
- * Model settings rendered from the capability registry and the server policy: only the models the
- * policy allows, only the effort levels both the model and the policy allow, and sampling parameters
- * shown as unavailable with the registry's reason. Nothing here can put an unsupported setting into
- * the request.
+ * Model settings rendered from the capability registry and the policy: once the server has published
+ * its limits, only the models it allows, only the effort levels both the model and the server allow,
+ * and its output cap; before that (execution unavailable), the Studio's default policy. Sampling
+ * parameters are shown as unavailable with the registry's reason. Nothing here can put an unsupported
+ * setting into the request, and the server checks every request again.
  */
 export function ModelSettings({ state, view, policy, errors, dispatch, headingId, className = "" }: { state: StudioState; view: StudioView; policy: RequestPolicy; errors: readonly LlmFieldError[]; dispatch: (a: StudioAction) => void; headingId: string; className?: string }) {
   const id = useId();
@@ -32,9 +33,15 @@ export function ModelSettings({ state, view, policy, errors, dispatch, headingId
   const effortErrors = errors.filter((e) => e.path === "settings.effort");
   const unsupported = view.controls.filter((c) => (c.setting === "temperature" || c.setting === "topP" || c.setting === "topK") && !c.available);
   const levels = model?.effort?.levels ?? [];
+  const fromServer = view.limitsSource === "server";
 
   return (
     <StudioPanel title="Model settings" headingId={headingId} className={className}>
+      {view.settingsNotice && (
+        // Visible, not only announced: settings changed to fit the server are never changed silently.
+        <p className="rounded-lg border border-dashed border-amber-400/70 px-3 py-2 text-xs leading-5 text-amber-300">{view.settingsNotice}</p>
+      )}
+
       <div className="flex flex-col gap-1.5">
         <span id={`${id}-provider-label`} className="text-xs font-medium text-muted">
           Provider
@@ -59,7 +66,7 @@ export function ModelSettings({ state, view, policy, errors, dispatch, headingId
             );
           })}
         </select>
-        <Help>{`${model ? (model.tier === "economy" ? "Economy tier, recommended for routine experiments. " : "Balanced tier, for harder tasks; costs more per token. ") : ""}Server allowlist; capabilities verified ${model?.verified.on ?? "—"}.`}</Help>
+        <Help>{`${model ? (model.tier === "economy" ? "Economy tier, recommended for routine experiments. " : "Balanced tier, for harder tasks; costs more per token. ") : ""}${fromServer ? `${policy.allowedModels.length === 1 ? "The only model" : "Models"} this server allows` : "Studio defaults while execution is unavailable; a server may allow fewer"}. Capabilities verified ${model?.verified.on ?? "—"}.`}</Help>
       </div>
 
       <hr className="border-line" />
@@ -80,7 +87,7 @@ export function ModelSettings({ state, view, policy, errors, dispatch, headingId
             aria-describedby={`${id}-effort-help`}
             className={controlClass}
           >
-            <option value="">Model default ({model.effort.defaultLevel})</option>
+            {view.offerModelDefault && <option value="">Model default ({model.effort.defaultLevel})</option>}
             {view.effortOptions.map((level: EffortLevel) => (
               <option key={level} value={level}>
                 {level}
@@ -88,7 +95,7 @@ export function ModelSettings({ state, view, policy, errors, dispatch, headingId
             ))}
           </select>
           <Help id={`${id}-effort-help`} tone={effortErrors.length ? "error" : "muted"}>
-            {effortErrors.length ? (effortErrors[0]?.message ?? "") : `${model.displayName} supports ${levels.join(", ")}; this server allows ${view.effortOptions.join(", ")}.`}
+            {effortErrors.length ? (effortErrors[0]?.message ?? "") : `${model.displayName} supports ${levels.join(", ")}; ${fromServer ? "this server allows" : "the Studio offers"} ${view.effortOptions.join(", ")}.`}
           </Help>
         </div>
       ) : (
@@ -110,7 +117,7 @@ export function ModelSettings({ state, view, policy, errors, dispatch, headingId
           className={controlClass}
         />
         <Help id={`${id}-max-help`} tone={maxErrors.length ? "error" : "muted"}>
-          {maxErrors.length ? maxErrors.map((e) => e.message).join(" ") : `Bounded by server policy: at most ${view.maxOutputCap.toLocaleString("en-US")}.`}
+          {maxErrors.length ? maxErrors.map((e) => e.message).join(" ") : `${fromServer ? "Set by this server" : "Studio default limit"}: at most ${view.maxOutputCap.toLocaleString("en-US")}.`}
         </Help>
       </div>
 

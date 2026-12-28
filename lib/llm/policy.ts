@@ -88,6 +88,7 @@ export function validatePolicy(policy: RequestPolicy, registry?: readonly ModelC
   if (policy.allowedModels.length === 0) problems.push("allowedModels must list at least one model.");
   for (const id of policy.allowedModels) if (!findModel(id, registry)) problems.push(`allowedModels contains "${id}", which is not in the capability registry.`);
   if (!policy.allowedModels.includes(policy.defaultModel)) problems.push("defaultModel must be one of allowedModels.");
+  if (policy.allowedEffort.length === 0) problems.push("allowedEffort must list at least one level.");
   for (const level of policy.allowedEffort) if (!EFFORT_LEVELS.includes(level)) problems.push(`allowedEffort contains an unknown level "${String(level)}".`);
   range("maxMessages", policy.maxMessages, 1, POLICY_CEILINGS.maxMessages);
   range("maxInputCharacters", policy.maxInputCharacters, 1, POLICY_CEILINGS.maxInputCharacters);
@@ -102,6 +103,34 @@ export function validatePolicy(policy: RequestPolicy, registry?: readonly ModelC
   range("burst", policy.burst, 1, policy.requestsPerMinute);
   range("maxTrackedKeys", policy.maxTrackedKeys, 1, POLICY_CEILINGS.maxTrackedKeys);
   return problems;
+}
+// #endregion
+
+// #region execution-limits
+/**
+ * The part of the server's policy the Prompt Studio may know: what a request is allowed to ask for.
+ * Nothing secret and nothing about how requests are throttled (rate, burst, concurrency, deadlines).
+ * The server publishes it with the session status; the Studio uses it only to offer valid settings
+ * and give instant feedback. The server still checks every request against its full policy.
+ */
+export interface ExecutionLimits {
+  readonly allowedModels: readonly string[];
+  readonly defaultModel: string;
+  readonly allowedEffort: readonly EffortLevel[];
+  readonly maxOutputTokens: number;
+  readonly maxMessages: number;
+  readonly maxInputCharacters: number;
+  readonly maxMessageCharacters: number;
+}
+
+export function executionLimits(policy: RequestPolicy): ExecutionLimits {
+  const { allowedModels, defaultModel, allowedEffort, maxOutputTokens, maxMessages, maxInputCharacters, maxMessageCharacters } = policy;
+  return { allowedModels, defaultModel, allowedEffort, maxOutputTokens, maxMessages, maxInputCharacters, maxMessageCharacters };
+}
+
+/** A policy that applies published limits on top of a base (the base supplies the throttling fields). */
+export function policyWithLimits(base: RequestPolicy, limits: ExecutionLimits): RequestPolicy {
+  return { ...base, ...executionLimits({ ...base, ...limits }) };
 }
 // #endregion
 

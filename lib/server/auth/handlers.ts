@@ -5,6 +5,7 @@ import "server-only";
  * in; POST exchanges an access code for a signed session cookie; DELETE signs out.
  */
 import { clientKey, isJsonContentType, isSameOrigin, isSecureRequest, parseJson, readBoundedText } from "../http/request";
+import { executionLimits, type ExecutionLimits } from "../../llm/policy";
 import { errorResponse, jsonResponse, llmError } from "../http/response";
 import type { ExecutionDeps } from "../llm/execution";
 import { clearSessionCookieHeader, createSessionToken, matchAccessCode, readSessionCookie, sessionCookieHeader, verifySessionToken } from "./session";
@@ -17,6 +18,13 @@ export interface SessionStatus {
   /** True only when execution is enabled, fully configured and a provider exists. */
   readonly executionAvailable: boolean;
   readonly signedIn: boolean;
+  /**
+   * What a request may ask for on this deployment (models, effort levels, output and input sizes), so
+   * the Studio offers only settings the server accepts. Null when execution is unavailable: a disabled
+   * deployment reveals nothing about its configuration. Not secret, and not authoritative: every
+   * request is still checked against the full policy.
+   */
+  readonly limits: ExecutionLimits | null;
 }
 
 export function createSessionHandlers(deps: ExecutionDeps) {
@@ -27,7 +35,7 @@ export function createSessionHandlers(deps: ExecutionDeps) {
     const loaded = deps.config();
     const available = loaded.enabled && deps.provider(loaded.config) !== null;
     const signedIn = loaded.enabled && verifySessionToken(readSessionCookie(request.headers.get("cookie")), loaded.config, Math.floor(deps.now() / 1_000)).ok;
-    const status: SessionStatus = { executionAvailable: available, signedIn: available && signedIn };
+    const status: SessionStatus = { executionAvailable: available, signedIn: available && signedIn, limits: available && loaded.enabled ? executionLimits(loaded.config.policy) : null };
     return jsonResponse(status, 200, requestId);
   }
 

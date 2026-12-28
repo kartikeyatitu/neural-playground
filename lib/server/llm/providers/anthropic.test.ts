@@ -216,3 +216,81 @@ describe("Anthropic adapter with the real SDK and a fake fetch (no network)", ()
   });
 });
 // #endregion
+
+/**
+ * Redirects (M4B review). These use Node's real `fetch` against two loopback servers on 127.0.0.1
+ * (nothing leaves the machine): "api" stands in for api.anthropic.com and answers with a redirect,
+ * "elsewhere" is a different origin. Every request either server receives is recorded, so the tests
+ * show what a redirect would really have caused, not what a fake fetch claims.
+ */
+describe("Anthropic request guard and redirects (real fetch, loopback only)", () => {
+  type Hit = { readonly path: string; readonly authorization: string | null };
+  async function loopback(answer: (path: string) => { status: number; headers?: Record<string, string>; body?: string }) {
+    const { createServer } = await import("node:http");
+    const hits: Hit[] = [];
+    const server = createServer((req, res) => {
+      req.resume();
+      req.on("end", () => {
+        hits.push({ path: req.url ?? "", authorization: req.headers.authorization ?? null });
+        const a = answer(req.url ?? "");
+        res.writeHead(a.status, { "content-type": "application/json", ...a.headers });
+        res.end(a.body ?? "{}");
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    if (address === null || typeof address === "string") throw new Error("no port");
+    return { origin: `http://127.0.0.1:${address.port}`, hits, close: () => new Promise<void>((resolve) => server.close(() => resolve())) };
+  }
+  /** Real fetch, with the fixed API origin pointed at the loopback "api" server (after the guard ran). */
+  const towards = (origin: string): Parameters<typeof guardRequests>[1] => (input, init) => fetch(String(input).replace(ANTHROPIC_API_URL, origin), init);
+
+  it("always sends with redirect: \"error\", whatever the caller asked for", async () => {
+    const inner = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => new Response(init?.redirect ?? "unset"));
+    const guarded = guardRequests(KEY, inner);
+    for (const redirect of [undefined, "follow", "manual"] as const) {
+      const init: RequestInit = { headers: { authorization: `Bearer ${KEY}` }, ...(redirect ? { redirect } : {}) };
+      expect(await (await guarded(`${ANTHROPIC_API_URL}/v1/messages`, init)).text()).toBe("error");
+    }
+  });
+
+  it("makes exactly one outbound request when the API answers with a redirect, to another origin or its own", async () => {
+    for (const status of [301, 302, 303, 307, 308]) {
+      const target = await loopback(() => ({ status: 200, body: JSON.stringify(MESSAGE) }));
+      const api = await loopback((path) => (path === "/v1/messages" ? { status, headers: { location: `${target.origin}/v1/messages` } } : { status: 200 }));
+      try {
+        const e = await failure(createAnthropicProvider(createAnthropicMessagesApi(KEY, { fetch: towards(api.origin) })).generate(call()));
+        expect(e.kind, `HTTP ${status}`).toBe("unavailable");
+        expect(api.hits, `HTTP ${status}`).toHaveLength(1);
+        expect(target.hits, `HTTP ${status}: the redirect target was contacted`).toHaveLength(0);
+      } finally {
+        await Promise.all([target.close(), api.close()]);
+      }
+    }
+    // Same origin: a redirect to another path on the API host is refused too, so the key is never
+    // sent to a path the guard did not check.
+    const sameOrigin = await loopback((path) => (path === "/v1/messages" ? { status: 307, headers: { location: "/v1/other" } } : { status: 200, body: JSON.stringify(MESSAGE) }));
+    try {
+      const e = await failure(createAnthropicProvider(createAnthropicMessagesApi(KEY, { fetch: towards(sameOrigin.origin) })).generate(call()));
+      expect(e.kind).toBe("unavailable");
+      expect(sameOrigin.hits.map((h) => h.path)).toEqual(["/v1/messages"]);
+    } finally {
+      await sameOrigin.close();
+    }
+  });
+
+  it("control: without the guard's setting, fetch follows the same redirect and re-sends the request", async () => {
+    // Shows the scenario above is real: plain fetch (redirect "follow", its default) makes a second
+    // request, and on the same origin it carries the Bearer key to the unchecked path.
+    const server = await loopback((path) => (path === "/v1/messages" ? { status: 307, headers: { location: "/v1/other" } } : { status: 200, body: "{}" }));
+    try {
+      await fetch(`${server.origin}/v1/messages`, { method: "POST", headers: { authorization: `Bearer ${KEY}` }, body: "{}" });
+      expect(server.hits).toEqual([
+        { path: "/v1/messages", authorization: `Bearer ${KEY}` },
+        { path: "/v1/other", authorization: `Bearer ${KEY}` },
+      ]);
+    } finally {
+      await server.close();
+    }
+  });
+});
