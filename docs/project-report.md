@@ -550,6 +550,7 @@ V1 is complete. These enhancements are deliberately left for a later V1.1; none 
 | Coding | A sandboxed environment where learners write and run their own code (needs a product decision and likely a dependency). |
 | Accessibility | A manual screen-reader and keyboard audit of every explorer; automated focus-visible checks; contrast review of figure colours. |
 | Routing | The generic `[moduleId]` route now serves no module; decide whether to keep it for future modules. |
+| Header brand (mobile) | Since PR #22 (`components/layout/Brand.tsx`: `tracking-wide` at every width, one `gap-3`), the header name truncates to "NEURAL PLAYGROU…" at 390 px. Seen in the M5 browser QA screenshots; left as is, separate from M5. Fix options: keep `tracking-wide` from `sm:` up, or allow a smaller size or no tracking below `sm`. |
 
 | Bundles | Re-measure the tab-prefetch overlap after Next.js upgrades (method in `docs/phase-02-milestone-01-report.md`); adopt a supported client-chunking option if one appears. |
 

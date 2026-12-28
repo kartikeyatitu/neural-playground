@@ -354,6 +354,9 @@ New test files:
 - **Unchecked environments:** Safari (which buffers the first 1,024 bytes), Firefox, screen readers and
   touch devices.
 - **No keep-alive comments.** A very long silent thinking phase ends at the idle timeout (default 15 s).
+- **Unrelated to M5, backlog:** the header brand truncates to "NEURAL PLAYGROU…" at 390 px since PR #22's
+  `Brand.tsx` letter-spacing change. It is recorded in the `docs/project-report.md` V1.1 backlog and not
+  changed here.
 - **Figma:** the existing Response-states frame already shows Streaming, Completed and Error, plus the
   rule to keep partial output labelled. The labels differ ("Waiting for response", "Generating",
   "Interrupted"), the Streaming field's help text still reads "Enable only after streaming milestone",
