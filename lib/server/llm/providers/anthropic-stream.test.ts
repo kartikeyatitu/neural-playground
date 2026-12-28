@@ -112,12 +112,12 @@ describe("Anthropic adapter: stream() with an injected API", () => {
     return out;
   };
 
-  it("makes one streaming call with no retries, the remaining deadline and the idle timeout, and closes the stream", async () => {
+  it("makes one streaming call with no retries and the remaining deadline, and closes the stream", async () => {
     const { messages, seen, returned } = api(EVENTS);
     const out = await collect(createAnthropicProvider(messages).stream(call()));
     expect(out.at(-1)).toMatchObject({ type: "final", output: { text: TEXT } });
     expect(seen).toHaveLength(1);
-    expect(seen[0]?.options).toMatchObject({ timeout: 21_500, maxRetries: 0, streamIdleTimeout: 15_000 });
+    expect(seen[0]?.options).toMatchObject({ timeout: 21_500, maxRetries: 0 });
     expect(seen[0]?.params).toMatchObject({ model: "claude-haiku-5-5", max_tokens: 512, output_config: { effort: "low" }, stream: true });
     expect(returned()).toBe(1);
   });
@@ -170,6 +170,29 @@ describe("Anthropic adapter: stream() through the real SDK and request guard (fa
     expect(out).toContainEqual({ type: "text", text: "SELECT id, name " });
     expect(thrown).toMatchObject({ kind: "overloaded", providerRequestId: "req_live_stream" });
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the provider's pings as activity, so a long thinking phase is not mistaken for silence (PR #24 review)", async () => {
+    const activityOf = async (events: readonly unknown[]) => {
+      const { fetch } = fakeFetch(() => streamResponse(sse(events)));
+      let count = 0;
+      for await (const e of createAnthropicProvider(createAnthropicMessagesApi(KEY, { fetch })).stream(call())) if (JSON.stringify(e) === '{"type":"activity"}') count += 1;
+      return count;
+    };
+    // Every non-text event is activity: message_start, the ping, 4 thinking-block events, the empty
+    // text block start, its stop and message_delta. The SDK's own Stream would drop the ping.
+    const baseline = await activityOf(EVENTS);
+    expect(baseline).toBe(9);
+    const pings = Array.from({ length: 5 }, () => ({ type: "ping" }));
+    expect(await activityOf([EVENTS[0], ...pings, ...EVENTS.slice(1)])).toBe(baseline + 5);
+  });
+
+  it("refuses a frame that is not JSON as an invalid response, keeping the request id", async () => {
+    const { fetch } = fakeFetch(() => streamResponse(sse([EVENTS[0]]) + "event: content_block_delta\ndata: {oops\n\n"));
+    const thrown = await (async () => {
+      for await (const e of createAnthropicProvider(createAnthropicMessagesApi(KEY, { fetch })).stream(call())) void e;
+    })().then(() => null, (e: unknown) => e);
+    expect(thrown).toMatchObject({ kind: "invalid-response", providerRequestId: "req_live_stream" });
   });
 
   it("does not retry an HTTP error before the stream: one request, a classified error", async () => {

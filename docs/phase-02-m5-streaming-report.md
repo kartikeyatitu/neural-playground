@@ -136,7 +136,7 @@ export type LlmStreamEvent =
 | `lib/server/config/env.ts` | `LLM_STREAMING_ENABLED` (exactly `"true"`), `LLM_STREAM_IDLE_TIMEOUT_MS` (1,000 to 55,000, default 15,000, never above the request deadline) |
 | `lib/server/llm/provider.ts` | `ProviderStreamCall` (`idleTimeoutMs`), `ProviderStreamEvent` (`text`, `activity`, `final`), `LlmProvider.stream` |
 | `lib/server/llm/providers/anthropic-mapping.ts` | `toAnthropicStreamRequest`; `createAnthropicStreamMapper`, which turns raw events into neutral events |
-| `lib/server/llm/providers/anthropic.ts` | `stream()`: one guarded SDK call with `withResponse()` for the request id, `maxRetries: 0`, `streamIdleTimeout`, closed in `finally`. Error events inside the stream are classified by type. |
+| `lib/server/llm/providers/anthropic.ts` | `stream()`: one guarded SDK call (`asResponse()`, `maxRetries: 0`), with the body read by our own SSE parser so that `ping` events count as activity. Error events inside the stream are classified by type, and the body is released in `finally`. |
 | `lib/server/llm/service.ts` | `executeStream`: `opened`, `next`, `cancel`, `settled`, `timing` |
 | `lib/server/http/sse.ts` (new) | `sseResponse`: pull-based `ReadableStream` (high-water mark 0) and the SSE headers |
 | `lib/server/llm/execution.ts` | The `stream: true` branch after the lease; `start` and terminal mapping; one log line when the stream ends |
@@ -197,7 +197,20 @@ export type LlmStreamEvent =
       default is off.
     - The client learns only the published `streaming` flag.
     - An "available" status without a valid `streaming` boolean is treated as unavailable.
-13. **Bugs found by the new tests, fixed before this report:**
+13. **Reading the Anthropic stream ourselves (PR #24 review).**
+    - **Problem:** the SDK's `Stream` drops `ping` events. During a long thinking phase, pings can be the
+      only events, so the service's idle timer would end a healthy stream.
+    - **Decision:** the adapter takes the raw response from the same guarded SDK call (`asResponse()`).
+      HTTP errors still arrive as typed SDK errors before the body is read. The body is then read with
+      the same pure SSE parser the browser uses: every event is JSON-parsed, a ping is activity, and an
+      `error` event is classified by its type.
+    - **Alternative:** relying on the SDK's own `streamIdleTimeout`. That would leave the
+      provider-neutral idle rule depending on one SDK's internals.
+14. **Cleanup on every abort (PR #24 review).** A deadline or idle timeout can fire while nobody is
+    pulling: a connected client that has stopped reading. Every abort reason now closes the provider
+    stream and settles at once, which releases the lease. The terminal step is still delivered exactly
+    once, on the next read.
+15. **Bugs found by the new tests, fixed before this report:**
     - A client disconnect between two reads left the provider stream open and the lease held, because
       `cancel()` only aborted. It now also closes the provider and settles.
     - A `next()` racing `cancel()` returned no terminal step. It now returns exactly one.
@@ -285,7 +298,7 @@ for (const message of parser.push(text)) {
 
 | Check | Result |
 | --- | --- |
-| `npm run test` | 2,364 tests in 134 files pass (2,297 on `main`) |
+| `npm run test` | 2,369 tests in 134 files pass (2,297 on `main`), including the PR #24 review regressions |
 | `npm run typecheck`, `npm run lint`, `git diff --check` | Pass |
 | `npm run snippets` | No generated changes |
 | `npm run build` (scratch copy) | Pass: `/playground/prompt-studio` static, `/api/llm/*` dynamic |
@@ -319,6 +332,12 @@ New test files:
   - the **real SDK through `guardRequests`**, with a fake `fetch`: one request, `redirect: "error"`, an
     error event classified by its type, and no retry of a 429.
 - Additions to the studio-state tests (6 tests), and to the configuration and policy tests.
+- **PR #24 review regressions** (5 tests):
+  - cleanup at the deadline and at the idle timeout while nobody is reading (both fail on the previous
+    code);
+  - activity alone keeps a stream alive;
+  - pings counted as activity through the real SDK path (fails on the previous adapter);
+  - a non-JSON frame rejected with the request id kept.
 
 **Deliberate updates to existing tests:** limits fixtures gain `streaming: false`; the run record gains
 `stream`; the `lib/llm` module list gains `sse.ts`.

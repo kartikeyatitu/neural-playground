@@ -223,6 +223,10 @@ export function executeStream(request: LlmRequest, model: ModelCapabilities, cal
   const abort = (why: "timeout" | "idle" | "cancelled") => {
     if (reason === null) reason = why;
     controller.abort(new Error(why));
+    // A timer can fire, or the caller can leave, while nobody is pulling (a client that stopped reading).
+    // Clean up now instead of on the next pull: close the provider stream so `settled`, and with it the
+    // lease, can resolve (PR #24 review). The terminal step stays owed to the next next().
+    finish();
   };
   const onCallerAbort = () => abort("cancelled");
   const deadline = setTimeout(() => abort("timeout"), budgetMs);
@@ -378,10 +382,8 @@ export function executeStream(request: LlmRequest, model: ModelCapabilities, cal
       return step;
     },
     cancel() {
+      // abort() also cleans up, so a client gone between two pulls does not hold the lease.
       abort("cancelled");
-      // The client may be gone between two pulls, with nobody left to call next(): clean up here too,
-      // so the provider stream is closed and `settled` (and with it the lease) can resolve.
-      finish();
     },
     settled,
     timing: () => ({ firstTextMs, totalMs: elapsed() }),

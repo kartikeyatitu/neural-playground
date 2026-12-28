@@ -168,3 +168,34 @@ describe("executeStream", () => {
   });
 });
 // #endregion
+
+describe("executeStream cleanup without a pending pull (PR #24 review)", () => {
+  for (const [name, script, options, advance, diagnostic] of [
+    ["the deadline", [{ step: "text", text: "a" }, { step: "text", text: "b", delayMs: 60_000 }], { timeoutMs: 1_000, idleTimeoutMs: 10_000 }, 1_001, "deadline"],
+    ["the idle timeout", [{ step: "text", text: "a" }, { step: "hang" }], { timeoutMs: 10_000, idleTimeoutMs: 500 }, 501, "idle"],
+  ] as const) {
+    it(`closes the provider and settles at ${name} even when nobody is reading`, async () => {
+      const { execution, provider } = start(script, options);
+      expect(await execution.next()).toEqual({ type: "delta", text: "a" });
+      // The consumer stops reading here (a connected but stalled client): no next() is pending.
+      let settled = false;
+      void execution.settled.then(() => {
+        settled = true;
+      });
+      await vi.advanceTimersByTimeAsync(advance);
+      expect(settled).toBe(true);
+      expect(provider.closedStreams()).toBe(1);
+      // The terminal step is still delivered, exactly once, when the consumer reads again.
+      expect(diagnosticOf((await execution.next()) ?? undefined)).toBe(diagnostic);
+      expect(await execution.next()).toBeNull();
+    });
+  }
+
+  it("keeps a stream alive through activity alone (keep-alives during thinking)", async () => {
+    const pings: TestStreamStep[] = Array.from({ length: 10 }, () => ({ step: "activity", delayMs: 400 }));
+    const { execution } = start([...pings, { step: "text", text: "ok" }, { step: "final", output: "auto" }], { idleTimeoutMs: 1_000 });
+    const pending = drain(execution);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect((await pending).map((s) => s.type)).toEqual(["delta", "done"]);
+  });
+});
