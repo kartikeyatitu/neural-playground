@@ -22,6 +22,7 @@ const MODULE_DETAILS_BY_ID = Object.fromEntries(learningModules.map((module) => 
 /** The three experiences every module offers. Lesson sections live in content/lessons. */
 export type ModuleExperienceId = "learn" | "experiment" | "implement";
 
+//config driven UI for the experiences so we can easily add new experiences without code changes.
 export interface ModuleExperience {
   id: ModuleExperienceId;
   label: string;
@@ -112,7 +113,7 @@ export function requireModule(id: ModuleId): LearningModule {
   return learningModule;
 }
 
-/** URL of a module experience. */
+/** URL of a module experience. instead of manually constructing URLs inside every component, we have a single function to do it for us.*/
 export function moduleHref(id: ModuleId, experience: ModuleExperienceId = "learn"): string {
   const segment = MODULE_EXPERIENCES.find((e) => e.id === experience)?.segment;
   return segment ? `/learn/${id}/${segment}` : `/learn/${id}`;

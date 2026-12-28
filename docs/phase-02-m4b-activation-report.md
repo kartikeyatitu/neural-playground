@@ -1,16 +1,15 @@
 # Phase 02 · M4B: Controlled real model activation
 
-**Status (2026-12-28): pre-activation.** The two code corrections required before any paid call are on
-branch `m4b-preactivation-corrections`, awaiting independent review. Nothing else has happened yet:
+**Status (2026-12-28): pre-activation.** The two code corrections required before any paid call were
+merged on the project owner's request as PR #21 (`f9707dc`) and deployed to production. Nothing else has
+happened yet:
 
 - No Anthropic workspace, credit purchase, spend limit or API key exists for this project.
 - No credential is configured in Vercel. Production still reports `{"executionAvailable":false}`.
 - No model has been called. The first-experiment section (§8) has no results yet.
 
-Activation happens only after:
-
-1. this PR is reviewed and merged;
-2. the owner completes the manual setup in §6 and approves activation separately.
+Activation happens only after the owner completes the manual setup in §6 and approves activation
+separately.
 
 Related documents:
 
