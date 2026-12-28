@@ -488,7 +488,7 @@ scripts/check-figure-layout.mjs  overlap, containment, wrapping and SVG-text aud
   - M2, the Prompt Studio frontend at `/playground/prompt-studio`, merged as PR #16 and live.
   - M3, the secure execution backend (`lib/server/`, `app/api/llm/*`), merged as PR #17 and live, with no provider wired in, so execution is unavailable.
   - M4A, the Anthropic adapter on `@anthropic-ai/sdk` with the M3 review corrections and the Studio's execution states, merged as PR #19 and live; execution stays disabled in every deployment until M4B is approved.
-  - M4B pre-activation corrections (in review): outbound requests refuse redirects, and the Studio follows the limits the server publishes (`LLM_ALLOWED_EFFORT` added). 2,297 tests in 129 files. No credentials are configured and no model has been called; see `docs/phase-02-m4b-activation-report.md`.
+  - M4B pre-activation corrections, merged as PR #21 (`f9707dc`) and live: outbound requests refuse redirects, and the Studio follows the limits the server publishes (`LLM_ALLOWED_EFFORT` added). 2,297 tests in 129 files. No credentials are configured and no model has been called; see `docs/phase-02-m4b-activation-report.md`.
   - See `docs/model-integration-architecture.md` (§11–§13), `docs/phase-02-m3-secure-backend-report.md` and `docs/phase-02-m4-anthropic-integration-report.md`.
   - 1,972 tests in 104 files; typecheck, lint, `git diff --check`, snippets and build exit 0 (44 static pages; the three new routes static).
   - 35 routes × 3 widths without overflow or console errors; all internal links 200; unknown and upcoming URLs 404; layout checker clean on the new pages and every explorer tab.

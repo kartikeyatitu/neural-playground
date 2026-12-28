@@ -462,7 +462,7 @@ and acceptance criteria. **Implemented** marks M1 code.
 | M1 | Contract and limits | C1–C4, C6 as pure `lib/llm/` modules with tests | No | None | Merged (PR #15); review fixes on `feature/prompt-studio` |
 | M2 | Prompt Studio frontend | C11; the route, sidebar entry and Learning Hub card; all no-network Figma states | No | None | Merged (PR #16); live. The draft handoff from Experiments moves to M6 |
 | M3 | Secure server skeleton | C5, C8, C9, and the C10 client. The test provider is injected by tests only and never wired into a route (the earlier "refused in production" idea was replaced by never wiring it) | No | None | Merged (PR #17); live with no provider wired |
-| M4 | Anthropic adapter, non-streaming | C7 `generate`, wiring, the manual smoke test | Yes, after the gate | `@anthropic-ai/sdk` 1.25.0 | M4A merged (PR #19); live with execution disabled. M4B pre-activation corrections in review (§14); activation awaits approval and the §8 checklist |
+| M4 | Anthropic adapter, non-streaming | C7 `generate`, wiring, the manual smoke test | Yes, after the gate | `@anthropic-ai/sdk` 1.25.0 | M4A merged (PR #19); live with execution disabled. M4B pre-activation corrections merged (PR #21, §14); activation awaits approval and the §8 checklist |
 | M5 | Streaming and cancellation | C7 `stream`, SSE, idle timeout, end-to-end cancel | Yes | None | M4 review |
 | M6 | Curriculum integration and hardening | C12; firewall rule; client-bundle secret check | Yes | None | M5 review |
 
@@ -618,7 +618,7 @@ decisions and differences:
 - **Thinking:** `thinking` is omitted, so both models use adaptive thinking (Sonnet 5.6 cannot disable it).
   `max_tokens` includes thinking tokens.
 
-## 14. M4B pre-activation corrections (in review)
+## 14. M4B pre-activation corrections (merged, PR #21)
 
 Full report: `docs/phase-02-m4b-activation-report.md`.
 
