@@ -210,7 +210,18 @@ export type LlmStreamEvent =
     pulling: a connected client that has stopped reading. Every abort reason now closes the provider
     stream and settles at once, which releases the lease. The terminal step is still delivered exactly
     once, on the next read.
-15. **Bugs found by the new tests, fixed before this report:**
+15. **Final stabilization (independent review of PR #24):**
+    - **Rejecting provider cleanup.** `finish()` used `closing.finally(…)`. When the provider's
+      `iterator.return()` rejected, `finally()` passed the rejection on to a new promise that nobody
+      handled, so it became an unhandled rejection. Cleanup now observes both outcomes
+      (`closing.then(settle, settle)`). Settlement still waits for the provider's work, cleanup still
+      runs once (the `finished` guard), and cancellation and deadlines are unchanged.
+    - **Cancellation race in the client.** An abort landing after `fetch` resolved, but before
+      `sendGenerateStream` attached its abort listener, fired no listener, because a listener added to
+      an already-aborted signal never fires. Where `fetch` does not error the body on abort, the read
+      would then wait forever. The client now checks `signal.aborted` right after `fetch` resolves and
+      releases the body. The JSON error-body read is raced against the abort.
+16. **Bugs found by the new tests, fixed before this report:**
     - A client disconnect between two reads left the provider stream open and the lease held, because
       `cancel()` only aborted. It now also closes the provider and settles.
     - A `next()` racing `cancel()` returned no terminal step. It now returns exactly one.
@@ -298,7 +309,7 @@ for (const message of parser.push(text)) {
 
 | Check | Result |
 | --- | --- |
-| `npm run test` | 2,369 tests in 134 files pass (2,297 on `main`), including the PR #24 review regressions |
+| `npm run test` | 2,374 tests in 134 files pass (2,297 on `main`), including the PR #24 review and final-stabilization regressions |
 | `npm run typecheck`, `npm run lint`, `git diff --check` | Pass |
 | `npm run snippets` | No generated changes |
 | `npm run build` (scratch copy) | Pass: `/playground/prompt-studio` static, `/api/llm/*` dynamic |
@@ -338,6 +349,13 @@ New test files:
   - activity alone keeps a stream alive;
   - pings counted as activity through the real SDK path (fails on the previous adapter);
   - a non-JSON frame rejected with the request id kept.
+- **Final-stabilization regressions** (5 tests):
+  - a provider whose `iterator.return()` rejects, on completion, on cancel (called twice) and at the
+    deadline. Each case has no unhandled rejection, `settled` resolves, and `return()` is called once.
+    All three fail on the previous code;
+  - the pipeline still completes and releases the lease when the provider's cleanup throws;
+  - an abort after `fetch` resolves but before reading starts ends as "cancelled" and releases the body,
+    for both stream and JSON responses. It fails on the previous client.
 
 **Deliberate updates to existing tests:** limits fixtures gain `streaming: false`; the run record gains
 `stream`; the `lib/llm` module list gains `sse.ts`.

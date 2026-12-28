@@ -211,6 +211,29 @@ describe("streaming request", () => {
     expect(cancelled).toBe(true);
   });
 
+  it("is cancelled, not stuck, when the abort lands after fetch resolves but before reading starts (final M5 review)", async () => {
+    for (const contentType of ["text/event-stream", "application/json"]) {
+      const controller = new AbortController();
+      let cancelled = false;
+      // A body that never ends and is not errored by the abort, like a fetch that ignores the signal.
+      const body = new ReadableStream<Uint8Array>({
+        pull: () => new Promise<void>(() => undefined),
+        cancel() {
+          cancelled = true;
+        },
+      });
+      const fetchFn: Fetch = async () => {
+        // Runs after fetch has resolved and before sendGenerateStream resumes.
+        queueMicrotask(() => controller.abort());
+        return new Response(body, { headers: { "content-type": contentType } });
+      };
+      const pending = sendGenerateStream({ stream: true }, fetchFn, controller.signal, clock(), { onText: () => undefined });
+      const outcome = await Promise.race([pending, new Promise((resolve) => setTimeout(() => resolve("stuck"), 300))]);
+      expect(outcome, contentType).toEqual({ kind: "cancelled" });
+      expect(cancelled, contentType).toBe(true);
+    }
+  });
+
   it("never sends more than one request, and reports an unreachable server", async () => {
     const fetchFn = vi.fn(async () => {
       throw new TypeError("offline");

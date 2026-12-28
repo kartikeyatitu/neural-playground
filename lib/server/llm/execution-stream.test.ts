@@ -156,6 +156,37 @@ describe("POST /api/llm/generate with stream: true", () => {
     await reader.cancel();
   });
 
+  it("releases the lease even when the provider's stream cleanup throws (final M5 review)", async () => {
+    const store = createLimiterStore();
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      const provider: LlmProvider = {
+        id: "throwing-cleanup",
+        generate: () => Promise.reject(new Error("not used")),
+        async *stream() {
+          try {
+            yield { type: "activity" };
+            yield { type: "text", text: "done" };
+            yield { type: "final", output: { model: "test-provider", text: "done", stopReason: "end", usage: { inputTokens: 1, outputTokens: 1, cacheReadInputTokens: null, cacheWriteInputTokens: null }, providerRequestId: null } };
+          } finally {
+            // The point of this test: closing the stream (return()) rejects.
+            throw new Error("provider cleanup failed");
+          }
+        },
+      };
+      const first = setup({ store, provider });
+      expect(types(await events(await first.handle(post(first.cookie))))).toEqual(["start", "delta", "done"]);
+      const second = setup({ store, script: [{ step: "final", output: "auto" }] });
+      await vi.waitFor(async () => expect((await second.handle(post(second.cookie))).status).toBe(200));
+      for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve));
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
+    expect(unhandled).toEqual([]);
+  });
+
   it("publishes the streaming capability only while execution is available", async () => {
     const config = parseServerConfig(ENV);
     expect(config.enabled && config.config.policy.streamingEnabled).toBe(true);

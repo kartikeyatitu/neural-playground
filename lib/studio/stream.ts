@@ -168,6 +168,25 @@ export interface StreamCallbacks {
 }
 
 const INTERRUPTED = "The stream ended before the response was complete.";
+
+/**
+ * The JSON body, or "aborted" as soon as the signal aborts, even where fetch does not error the body
+ * on abort (the read would otherwise wait for a body that never ends). A body already being read is
+ * locked, so it cannot be cancelled from here; the read is left behind, and the outcome is not.
+ */
+function jsonUnlessAborted(r: Response, signal: AbortSignal): Promise<{ readonly aborted: true } | { readonly aborted: false; readonly json: unknown }> {
+  return new Promise((resolve) => {
+    const onAbort = () => resolve({ aborted: true });
+    signal.addEventListener("abort", onAbort, { once: true });
+    void r
+      .json()
+      .then(
+        (json: unknown) => resolve({ aborted: false, json }),
+        () => resolve({ aborted: false, json: null }),
+      )
+      .finally(() => signal.removeEventListener("abort", onAbort));
+  });
+}
 const INVALID = "The server sent an invalid stream.";
 
 /**
@@ -185,10 +204,18 @@ export async function sendGenerateStream(body: Record<string, unknown>, fetchFn:
   } catch {
     return signal.aborted ? { kind: "cancelled" } : { kind: "unavailable", message: "The server could not be reached." };
   }
+  // An abort that landed after fetch resolved, before this line, fired no listener (none was attached
+  // yet, and a listener added to an aborted signal never fires): check the signal itself and release
+  // the body. From here to the listener below the code is synchronous, so no abort can slip in between.
+  if (signal.aborted) {
+    void r.body?.cancel().catch(() => undefined);
+    return { kind: "cancelled" };
+  }
   const isStream = (r.headers.get("content-type") ?? "").toLowerCase().startsWith("text/event-stream");
   if (!r.ok || !isStream || r.body === null) {
-    const json: unknown = await r.json().catch(() => null);
-    if (signal.aborted) return { kind: "cancelled" };
+    const read = await jsonUnlessAborted(r, signal);
+    if (read.aborted || signal.aborted) return { kind: "cancelled" };
+    const json = read.json;
     if (r.ok) {
       // A JSON success for a streaming request is not part of the protocol.
       const response = responseOf(json);

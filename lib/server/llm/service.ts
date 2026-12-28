@@ -272,9 +272,13 @@ export function executeStream(request: LlmRequest, model: ModelCapabilities, cal
     callerSignal.removeEventListener("abort", onCallerAbort);
     if (!controller.signal.aborted) controller.abort(new Error("finished"));
     const closing = iterator?.return ? track(Promise.resolve().then(() => iterator?.return?.())) : Promise.resolve();
-    void closing.finally(() => {
-      void pending.finally(resolveSettled);
-    });
+    // A rejecting return() is the provider's failure to clean up, not ours. It is observed here, so it
+    // can never become an unhandled rejection (`finally()` would pass the rejection on to a new promise
+    // that nobody handles), and settlement waits for it either way (final M5 review).
+    const settle = () => {
+      void pending.then(resolveSettled, resolveSettled);
+    };
+    void closing.then(settle, settle);
   };
 
   /** One raw provider event, waited for against the abort. "aborted" when the abort came first. */

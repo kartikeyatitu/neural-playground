@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LlmRequest } from "../../llm/contract";
 import { findModel } from "../../llm/models";
+import type { LlmProvider } from "./provider";
 import { executeStream, MAX_RESPONSE_TEXT, type StreamExecution, type StreamStep } from "./service";
 import { createTestProvider, testFinalOutput, type TestStreamStep } from "./test-provider";
 
@@ -197,5 +198,87 @@ describe("executeStream cleanup without a pending pull (PR #24 review)", () => {
     const pending = drain(execution);
     await vi.advanceTimersByTimeAsync(5_000);
     expect((await pending).map((s) => s.type)).toEqual(["delta", "done"]);
+  });
+});
+
+describe("executeStream when the provider's iterator.return() rejects (final M5 review)", () => {
+  /**
+   * A provider whose stream yields the given events, then waits until its signal aborts (like the SDK,
+   * whose pending read rejects on abort); its return() always rejects.
+   */
+  function rejectingProvider(events: readonly unknown[]) {
+    const state = { returns: 0 };
+    const provider: LlmProvider = {
+      id: "rejecting-return",
+      generate: () => Promise.reject(new Error("not used")),
+      stream: (call) => {
+        let index = 0;
+        const iterator: AsyncIterator<unknown> = {
+          next: () =>
+            index < events.length
+              ? Promise.resolve({ done: false, value: events[index++] })
+              : new Promise<IteratorResult<unknown>>((_, reject) => call.signal.addEventListener("abort", () => reject(call.signal.reason), { once: true })),
+          return: () => {
+            state.returns += 1;
+            return Promise.reject(new Error("provider cleanup failed"));
+          },
+        };
+        return { [Symbol.asyncIterator]: () => iterator };
+      },
+    };
+    return { provider, state };
+  }
+  /** Collects unhandled rejections while `run` executes, after letting pending callbacks fire. */
+  async function unhandledDuring(run: () => Promise<void>): Promise<unknown[]> {
+    const seen: unknown[] = [];
+    const onUnhandled = (reason: unknown) => seen.push(reason);
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      await run();
+      for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve));
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
+    return seen;
+  }
+  const run = (provider: LlmProvider, options: { timeoutMs?: number } = {}) => executeStream(request, HAIKU as NonNullable<typeof HAIKU>, new AbortController().signal, { provider, timeoutMs: options.timeoutMs ?? 10_000, idleTimeoutMs: 5_000, now: () => Date.now() });
+
+  beforeEach(() => vi.useRealTimers());
+
+  it("completes, settles and reports nothing unhandled", async () => {
+    const { provider, state } = rejectingProvider([{ type: "text", text: "a" }, { type: "final", output: testFinalOutput("a") }]);
+    const unhandled = await unhandledDuring(async () => {
+      const execution = run(provider);
+      expect((await drain(execution)).map((s) => s.type)).toEqual(["delta", "done"]);
+      await execution.settled;
+    });
+    expect(unhandled).toEqual([]);
+    expect(state.returns).toBe(1);
+  });
+
+  it("cancels mid-stream, settles once however often cancel is called, and reports nothing unhandled", async () => {
+    const { provider, state } = rejectingProvider([{ type: "text", text: "a" }]);
+    const unhandled = await unhandledDuring(async () => {
+      const execution = run(provider);
+      expect(await execution.next()).toEqual({ type: "delta", text: "a" });
+      execution.cancel();
+      execution.cancel();
+      expect(diagnosticOf((await execution.next()) ?? undefined)).toBe("caller-aborted");
+      await execution.settled;
+    });
+    expect(unhandled).toEqual([]);
+    expect(state.returns).toBe(1);
+  });
+
+  it("still ends at the deadline, settles and reports nothing unhandled", async () => {
+    const { provider, state } = rejectingProvider([{ type: "text", text: "a" }]);
+    const unhandled = await unhandledDuring(async () => {
+      const execution = run(provider, { timeoutMs: 50 });
+      const steps = await drain(execution);
+      expect(diagnosticOf(steps.at(-1))).toBe("deadline");
+      await execution.settled;
+    });
+    expect(unhandled).toEqual([]);
+    expect(state.returns).toBe(1);
   });
 });
