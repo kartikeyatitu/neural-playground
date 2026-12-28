@@ -42,6 +42,12 @@ export interface StudioRun {
   readonly requestJson: string;
   /** Whether the request left the browser. */
   readonly sent: boolean;
+  /**
+   * Streaming runs only (null otherwise): the answer text received so far, and when its first piece
+   * arrived in this browser. It is kept after the run ends, so a cancelled or interrupted stream still
+   * shows what arrived, marked as partial.
+   */
+  readonly stream: { readonly text: string; readonly firstTextMs: number | null } | null;
 }
 
 export interface StudioState {
@@ -54,6 +60,8 @@ export interface StudioState {
   readonly effort: EffortLevel | null;
   /** Kept as typed text and parsed when the request is built, so bad input is reported, not lost. */
   readonly maxOutputTokens: string;
+  /** Whether the request asks for a streamed response. Off unless the learner turns it on. */
+  readonly stream: boolean;
   readonly lastRun: StudioRun | null;
   /** The id the next run will get. */
   readonly nextRunId: number;
@@ -79,6 +87,9 @@ export type StudioAction =
   | { type: "model"; model: string }
   | { type: "effort"; effort: EffortLevel | null }
   | { type: "maxOutputTokens"; value: string }
+  | { type: "stream"; on: boolean }
+  /** Streamed text for the in-flight run `runId`; `atMs` is browser time since the request was sent. */
+  | { type: "delta"; runId: number; text: string; atMs: number }
   | { type: "run"; policy: RequestPolicy }
   | { type: "execution"; status: ExecutionStatus }
   | { type: "remote"; runId: number; outcome: RemoteOutcome }
@@ -96,6 +107,7 @@ export function initialStudioState(defaultModel: string): StudioState {
     model: defaultModel,
     effort: null,
     maxOutputTokens: STUDIO_EXAMPLE.maxOutputTokens,
+    stream: false,
     lastRun: null,
     nextRunId: 1,
     execution: { executionAvailable: false, signedIn: false, limits: null },
@@ -142,7 +154,10 @@ export function fitDraftToLimits(state: StudioState, limits: ExecutionLimits): {
   const typed = state.maxOutputTokens.trim();
   const tooHigh = /^\d{1,7}$/.test(typed) && Number(typed) > cap;
   if (tooHigh) changes.push(`maximum output ${cap.toLocaleString("en-US")} tokens`);
-  return { state: { ...state, model: modelId, effort, maxOutputTokens: tooHigh ? String(cap) : state.maxOutputTokens }, changes };
+  // Streaming stays on only where the server allows it and the model supports it.
+  const stream = state.stream && limits.streaming && model?.streaming === true;
+  if (stream !== state.stream) changes.push("streaming off");
+  return { state: { ...state, model: modelId, effort, maxOutputTokens: tooHigh ? String(cap) : state.maxOutputTokens, stream }, changes };
 }
 
 const limitsNotice = (changes: readonly string[]) => (changes.length === 0 ? null : `Adjusted to this server's limits: ${changes.join(", ")}.`);
@@ -160,7 +175,7 @@ export function buildStudioRequest(state: StudioState): Record<string, unknown> 
     ...(state.system !== null && state.system.trim() !== "" ? { system: state.system } : {}),
     messages: state.messages.map((m) => ({ role: m.role, content: m.content })),
     settings: { maxOutputTokens: max, ...(state.effort === null ? {} : { effort: state.effort }) },
-    stream: false,
+    stream: state.stream,
   };
 }
 
@@ -210,6 +225,8 @@ export function announceOutcome(outcome: RunOutcome): string {
       return `Provider unavailable. ${outcome.message}`;
     case "unavailable":
       return `Not completed. ${outcome.message}`;
+    case "interrupted":
+      return `Interrupted. ${outcome.message}`;
   }
 }
 // #endregion
@@ -252,18 +269,28 @@ export function studioReducer(state: StudioState, action: StudioAction): StudioS
       // level allowed when the default is not.
       const model = findModel(action.model);
       const effort = fitEffort(model, state.effort, studioPolicy(state.execution).allowedEffort);
-      return { ...state, model: action.model, effort, settingsNotice: null, announcement: `Model set to ${model?.displayName ?? action.model}.` };
+      return { ...state, model: action.model, effort, stream: state.stream && model?.streaming === true, settingsNotice: null, announcement: `Model set to ${model?.displayName ?? action.model}.` };
     }
     case "effort":
       return { ...state, effort: action.effort, settingsNotice: null, announcement: "" };
     case "maxOutputTokens":
       return { ...state, maxOutputTokens: action.value, settingsNotice: null, announcement: "" };
+    case "stream":
+      return { ...state, stream: action.on, settingsNotice: null, announcement: action.on ? "Streaming on." : "Streaming off." };
+    case "delta": {
+      // Only the in-flight streaming run takes text; anything for another run is dropped.
+      const run = state.lastRun;
+      if (run?.outcome.kind !== "generating" || run.id !== action.runId || run.stream === null || action.text === "") return state;
+      const stream = { text: run.stream.text + action.text, firstTextMs: run.stream.firstTextMs ?? action.atMs };
+      // The first text changes the status from Waiting to Generating, which is announced once.
+      return { ...state, lastRun: { ...run, stream }, announcement: run.stream.text === "" ? "Generating. Text is arriving." : state.announcement };
+    }
     case "run": {
       // A second Run while one is in flight is ignored; the button is disabled too.
       if (state.lastRun?.outcome.kind === "generating") return state;
       const plan = planRun(state, action.policy);
       const outcome: RunOutcome = plan.kind === "local" ? plan.outcome : { kind: "generating" };
-      const lastRun: StudioRun = { id: state.nextRunId, outcome, requestJson: formatRequest(buildStudioRequest(state)), sent: plan.kind === "send" };
+      const lastRun: StudioRun = { id: state.nextRunId, outcome, requestJson: formatRequest(buildStudioRequest(state)), sent: plan.kind === "send", stream: plan.kind === "send" && plan.body.stream === true ? { text: "", firstTextMs: null } : null };
       return { ...state, lastRun, nextRunId: state.nextRunId + 1, announcement: announceOutcome(outcome) };
     }
     case "remote":
@@ -299,7 +326,7 @@ export function studioReducer(state: StudioState, action: StudioAction): StudioS
  * is that run's outcome. Validation is synchronous in the browser and on the server, so it has no
  * separate visible state: it is part of "generating" once the request is sent.
  */
-export type ResponseStatus = "ready" | "execution-unavailable" | RunOutcome["kind"];
+export type ResponseStatus = "ready" | "execution-unavailable" | "waiting" | RunOutcome["kind"];
 
 /** One label per status, shared by the Response panel and the request inspector. */
 export const STATUS_LABELS: Readonly<Record<ResponseStatus, string>> = {
@@ -307,6 +334,7 @@ export const STATUS_LABELS: Readonly<Record<ResponseStatus, string>> = {
   "execution-unavailable": "Execution unavailable",
   invalid: "Needs changes",
   blocked: "Not sent",
+  waiting: "Waiting for response",
   generating: "Generating",
   "access-required": "Access required",
   completed: "Completed",
@@ -316,6 +344,7 @@ export const STATUS_LABELS: Readonly<Record<ResponseStatus, string>> = {
   "timed-out": "Timed out",
   "provider-unavailable": "Provider unavailable",
   unavailable: "Server unavailable",
+  interrupted: "Interrupted",
 };
 
 /** Stop reasons in words, for the response metrics. */
@@ -342,12 +371,21 @@ export interface StudioView {
   readonly maxOutputCap: number;
   readonly inputCharacters: number;
   readonly status: ResponseStatus;
+  /** A request is in flight (Waiting for response or Generating): Run is disabled and Cancel is offered. */
+  readonly running: boolean;
   /** The draft changed since the last run, so the shown outcome describes an older request. */
   readonly stale: boolean;
   /** The exact request the last run sent, or null when nothing has been sent. */
   readonly submittedJson: string | null;
   /** Field errors of the current draft, shown after the first run (not while typing a new message). */
   readonly errors: readonly LlmFieldError[];
+  /** Whether the Streaming control can be used, and if not, why not. */
+  readonly streamControl: { readonly available: boolean; readonly reason: string };
+  /**
+   * A streaming run's text, while it arrives and after it ends; null for non-streaming runs.
+   * `partial` marks text from a stream that did not complete.
+   */
+  readonly streamed: { readonly text: string; readonly partial: boolean; readonly firstTextMs: number | null } | null;
 }
 
 export function deriveStudioView(state: StudioState, policy: RequestPolicy): StudioView {
@@ -368,7 +406,10 @@ export function deriveStudioView(state: StudioState, policy: RequestPolicy): Stu
     effectiveEffort: parsed.ok && model ? (effectiveEffort(parsed.value, model) ?? null) : (state.effort ?? model?.effort?.defaultLevel ?? null),
     maxOutputCap: Math.min(policy.maxOutputTokens, model?.maxOutputTokens ?? policy.maxOutputTokens),
     inputCharacters: codePointLength(state.system ?? "") + state.messages.reduce((n, m) => n + codePointLength(m.content), 0),
-    status: lastRun ? lastRun.outcome.kind : !state.execution.executionAvailable ? "execution-unavailable" : state.execution.signedIn ? "ready" : "access-required",
+    status: lastRun ? (lastRun.outcome.kind === "generating" && lastRun.stream?.text === "" ? "waiting" : lastRun.outcome.kind) : !state.execution.executionAvailable ? "execution-unavailable" : state.execution.signedIn ? "ready" : "access-required",
+    running: lastRun?.outcome.kind === "generating",
+    streamControl: !state.execution.limits ? { available: false, reason: "Model execution is unavailable here." } : !state.execution.limits.streaming ? { available: false, reason: "This server has not enabled streaming." } : model?.streaming !== true ? { available: false, reason: `${model?.displayName ?? "This model"} does not support streaming.` } : { available: true, reason: "" },
+    streamed: lastRun?.stream ? { text: lastRun.stream.text, partial: lastRun.outcome.kind !== "completed" && lastRun.outcome.kind !== "generating" && lastRun.stream.text !== "", firstTextMs: lastRun.stream.firstTextMs } : null,
     stale: lastRun !== null && lastRun.requestJson !== requestJson,
     submittedJson: lastRun?.sent ? lastRun.requestJson : null,
     errors: lastRun ? errors : [],

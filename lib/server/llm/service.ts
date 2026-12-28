@@ -59,13 +59,13 @@ export function normalizeProviderOutput(raw: unknown, totalMs: number): LlmRespo
   const parsed = { input: count(usage.inputTokens), output: count(usage.outputTokens), read: count(usage.cacheReadInputTokens), write: count(usage.cacheWriteInputTokens) };
   if (parsed.input === undefined || parsed.output === undefined || parsed.read === undefined || parsed.write === undefined) return null;
   const tokens: LlmUsage = { inputTokens: parsed.input, outputTokens: parsed.output, cacheReadInputTokens: parsed.read, cacheWriteInputTokens: parsed.write };
-  return { model, text, stopReason: stop, usage: tokens, timing: { totalMs, timeToFirstTokenMs: null }, providerRequestId };
+  return { model, text, stopReason: stop, usage: tokens, timing: { totalMs, timeToFirstTextMs: null }, providerRequestId };
 }
 // #endregion
 
 // #region execute-generation
-const timedOut = (): ExecutionResult => ({ ok: false, error: llmError("timeout", "The model did not answer in time."), diagnostic: "deadline" });
-const callerCancelled = (): ExecutionResult => ({ ok: false, error: llmError("cancelled", "The request was cancelled."), diagnostic: "caller-aborted" });
+const timedOut = (): Extract<ExecutionResult, { ok: false }> => ({ ok: false, error: llmError("timeout", "The model did not answer in time."), diagnostic: "deadline" });
+const callerCancelled = (): Extract<ExecutionResult, { ok: false }> => ({ ok: false, error: llmError("cancelled", "The request was cancelled."), diagnostic: "caller-aborted" });
 
 /** Thrown inside the service when an abort arrived before the provider was called; never escapes. */
 class NotStartedError extends Error {}
@@ -148,6 +148,258 @@ function notStartedResult(reason: "timeout" | "cancelled" | null): ExecutionResu
     : { ok: false, error: llmError("cancelled", "The request was cancelled."), diagnostic: "caller-aborted-before-start" };
 }
 
+// #endregion
+
+// #region execute-stream
+/** A failure as the pipeline needs it: the client-facing error and a diagnostic for the logs. */
+export type StreamFailure = Extract<ExecutionResult, { ok: false }>;
+
+/** One step of a streaming execution: answer text, or exactly one terminal step. */
+export type StreamStep = { readonly type: "delta"; readonly text: string } | { readonly type: "done"; readonly response: LlmResponse } | { readonly type: "error"; readonly failure: StreamFailure };
+
+export interface StreamExecution {
+  /**
+   * Resolves when the provider has produced its first event (null: the stream has begun), or with the
+   * failure if it failed, timed out or was cancelled first. Until then nothing has been sent to the
+   * client, so the pipeline can still answer with an ordinary HTTP error.
+   */
+  readonly opened: Promise<StreamFailure | null>;
+  /**
+   * The next step, pulled one at a time (backpressure: the provider is read only as fast as the client
+   * reads). After a terminal step it resolves with null. Never rejects.
+   */
+  next(): Promise<StreamStep | null>;
+  /** The client has gone: aborts the provider. A pending or later next() ends with "cancelled". */
+  cancel(): void;
+  /** Settles when the provider's own work has finished, so capacity is released only then. */
+  readonly settled: Promise<void>;
+  /** Server timing so far: from the start of the call to the first non-empty text, and in total. */
+  readonly timing: () => { readonly firstTextMs: number | null; readonly totalMs: number };
+}
+
+export interface StreamServiceOptions extends ServiceOptions {
+  /** The longest gap allowed between provider events, including before the first one. */
+  readonly idleTimeoutMs: number;
+}
+
+const idleTimedOut = (): StreamFailure => ({ ok: false, error: llmError("timeout", "The model stopped sending for too long."), diagnostic: "idle" });
+const invalidStream = (diagnostic: string): StreamFailure => ({ ok: false, error: llmError("invalid-provider-response", "The model service returned an invalid response."), diagnostic });
+
+const finishedStream = (failure: StreamFailure): StreamExecution => {
+  let sent = false;
+  return {
+    opened: Promise.resolve(failure),
+    next: () => {
+      if (sent) return Promise.resolve(null);
+      sent = true;
+      return Promise.resolve({ type: "error", failure });
+    },
+    cancel: () => undefined,
+    settled: Promise.resolve(),
+    timing: () => ({ firstTextMs: null, totalMs: 0 }),
+  };
+};
+
+/**
+ * Starts one streaming provider call. It has the same guarantees as executeGeneration:
+ * - a request already cancelled, or with no time left, never reaches the provider;
+ * - one deadline for the whole stream;
+ * - the caller's signal cancels it;
+ * - `settled` follows the provider's real completion.
+ *
+ * Streaming adds an idle timeout between provider events, and a check that the final output's text
+ * equals the text that was streamed. A provider that ignores its abort signal cannot hold a step
+ * open: every wait is raced against the abort.
+ */
+export function executeStream(request: LlmRequest, model: ModelCapabilities, callerSignal: AbortSignal, options: StreamServiceOptions): StreamExecution {
+  const budgetMs = Math.floor(options.timeoutMs);
+  if (callerSignal.aborted) return finishedStream(notStartedFailure("cancelled"));
+  if (!(budgetMs > 0)) return finishedStream(notStartedFailure("timeout"));
+  const idleMs = Math.max(1, Math.min(Math.floor(options.idleTimeoutMs), budgetMs));
+
+  const controller = new AbortController();
+  const started = options.now();
+  let reason: "timeout" | "idle" | "cancelled" | null = null;
+  const abort = (why: "timeout" | "idle" | "cancelled") => {
+    if (reason === null) reason = why;
+    controller.abort(new Error(why));
+  };
+  const onCallerAbort = () => abort("cancelled");
+  const deadline = setTimeout(() => abort("timeout"), budgetMs);
+  let idle = setTimeout(() => abort("idle"), idleMs);
+  const touch = () => {
+    clearTimeout(idle);
+    idle = setTimeout(() => abort("idle"), idleMs);
+  };
+  callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+  const aborted = new Promise<"aborted">((resolve) => {
+    if (controller.signal.aborted) resolve("aborted");
+    else controller.signal.addEventListener("abort", () => resolve("aborted"), { once: true });
+  });
+
+  let iterator: AsyncIterator<unknown> | null = null;
+  let invoked = false;
+  let finished = false;
+  let text = "";
+  let firstTextMs: number | null = null;
+  const elapsed = () => Math.max(0, Math.round(options.now() - started));
+  // Every provider promise the service waits on, so `settled` knows when the provider is really done.
+  let pending: Promise<unknown> = Promise.resolve();
+  const track = <T>(p: Promise<T>): Promise<T> => {
+    pending = pending.then(() => p).then(
+      () => undefined,
+      () => undefined,
+    );
+    return p;
+  };
+  let resolveSettled: () => void = () => undefined;
+  const settled = new Promise<void>((resolve) => {
+    resolveSettled = resolve;
+  });
+
+  const abortedFailure = (): StreamFailure => (reason === "timeout" ? (invoked ? timedOut() : notStartedFailure("timeout")) : reason === "idle" ? idleTimedOut() : invoked ? callerCancelled() : notStartedFailure("cancelled"));
+
+  /** Ends the execution once: stops the timers, closes the provider iterator, then settles. */
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    clearTimeout(deadline);
+    clearTimeout(idle);
+    callerSignal.removeEventListener("abort", onCallerAbort);
+    if (!controller.signal.aborted) controller.abort(new Error("finished"));
+    const closing = iterator?.return ? track(Promise.resolve().then(() => iterator?.return?.())) : Promise.resolve();
+    void closing.finally(() => {
+      void pending.finally(resolveSettled);
+    });
+  };
+
+  /** One raw provider event, waited for against the abort. "aborted" when the abort came first. */
+  const pull = async (): Promise<IteratorResult<unknown> | "aborted" | { readonly thrown: unknown }> => {
+    if (iterator === null) return "aborted";
+    const next = track(iterator.next());
+    return Promise.race([next.then((r) => r, (thrown: unknown) => ({ thrown })), aborted]);
+  };
+
+  // Starts the provider in a microtask, as executeGeneration does; an abort while queued still wins.
+  const start = Promise.resolve().then(() => {
+    if (controller.signal.aborted) return;
+    invoked = true;
+    const timeoutMs = Math.max(1, budgetMs - elapsed());
+    iterator = options.provider.stream({ request, model, effort: effectiveEffort(request, model), signal: controller.signal, timeoutMs, idleTimeoutMs: idleMs })[Symbol.asyncIterator]();
+  });
+
+  /** One raw provider event in client terms: a step, or "continue" for activity and empty text. */
+  const handle = (raw: Awaited<ReturnType<typeof pull>>): StreamStep | "continue" => {
+    if (raw === "aborted") return { type: "error", failure: abortedFailure() };
+    if ("thrown" in raw) return { type: "error", failure: reason !== null ? abortedFailure() : streamProviderFailure(raw.thrown) };
+    if (raw.done === true) return { type: "error", failure: reason !== null ? abortedFailure() : invalidStream("stream-incomplete") };
+    touch();
+    const event = raw.value;
+    if (!isRecord(event)) return { type: "error", failure: invalidStream("stream-malformed-event") };
+    if (event.type === "activity") return "continue";
+    if (event.type === "text") {
+      if (typeof event.text !== "string") return { type: "error", failure: invalidStream("stream-malformed-text") };
+      if (event.text === "") return "continue";
+      if (text.length + event.text.length > MAX_RESPONSE_TEXT) return { type: "error", failure: invalidStream("stream-too-long") };
+      text += event.text;
+      if (firstTextMs === null) firstTextMs = elapsed();
+      return { type: "delta", text: event.text };
+    }
+    if (event.type === "final") {
+      const response = normalizeProviderOutput(event.output, elapsed());
+      if (!response) return { type: "error", failure: invalidStream("invalid-output") };
+      // The final text must be exactly what was streamed, or the client would show something else.
+      if (response.text !== text) return { type: "error", failure: invalidStream("stream-text-mismatch") };
+      return { type: "done", response: { ...response, timing: { totalMs: response.timing.totalMs, timeToFirstTextMs: firstTextMs } } };
+    }
+    return { type: "error", failure: invalidStream("stream-unknown-event") };
+  };
+
+  /** Reads provider events until one matters to the client: text, the final output or an end. */
+  const advance = async (): Promise<StreamStep> => {
+    for (;;) {
+      const step = handle(await pull());
+      if (step !== "continue") return step;
+    }
+  };
+
+  // The stream opens on the provider's first event of any kind (for Anthropic, message_start). Until
+  // then the pipeline can still answer with an ordinary HTTP error. A step decided by that first event
+  // (text, or an end) is kept for the first next().
+  let first: StreamStep | null = null;
+  const opened: Promise<StreamFailure | null> = (async () => {
+    try {
+      await start;
+    } catch (thrown) {
+      // provider.stream() threw synchronously.
+      const failure = reason !== null ? abortedFailure() : streamProviderFailure(thrown);
+      first = { type: "error", failure };
+      finish();
+      return failure;
+    }
+    if (iterator === null) {
+      const failure = abortedFailure();
+      first = { type: "error", failure };
+      finish();
+      return failure;
+    }
+    const step = handle(await pull());
+    if (step === "continue") return null;
+    first = step;
+    if (step.type === "error") {
+      finish();
+      return step.failure;
+    }
+    if (step.type === "done") finish();
+    return null;
+  })();
+
+  let ended = false;
+  return {
+    opened,
+    async next() {
+      if (ended) return null;
+      await opened;
+      let step: StreamStep;
+      if (first !== null) {
+        step = first;
+        first = null;
+      } else if (finished) {
+        // Finished without a terminal step yet (cancel() ran first): that step is still owed, exactly once.
+        ended = true;
+        return reason !== null ? { type: "error", failure: abortedFailure() } : null;
+      } else {
+        step = await advance();
+      }
+      if (step.type !== "delta") {
+        ended = true;
+        finish();
+      }
+      return step;
+    },
+    cancel() {
+      abort("cancelled");
+      // The client may be gone between two pulls, with nobody left to call next(): clean up here too,
+      // so the provider stream is closed and `settled` (and with it the lease) can resolve.
+      finish();
+    },
+    settled,
+    timing: () => ({ firstTextMs, totalMs: elapsed() }),
+  };
+}
+
+/** A stream that never reached the provider. */
+function notStartedFailure(why: "timeout" | "cancelled"): StreamFailure {
+  const result = notStartedResult(why);
+  if (result.ok) throw new Error("unreachable");
+  return result;
+}
+
+function streamProviderFailure(error: unknown): StreamFailure {
+  const result = providerFailure(error);
+  if (result.ok) throw new Error("unreachable");
+  return result;
+}
 // #endregion
 
 // #region provider-failures

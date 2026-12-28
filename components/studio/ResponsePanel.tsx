@@ -10,6 +10,7 @@ const TONES: Readonly<Record<ResponseStatus, string>> = {
   "execution-unavailable": "text-muted",
   invalid: "text-rose-300",
   blocked: "text-amber-300",
+  waiting: "text-blue-300",
   generating: "text-blue-300",
   "access-required": "text-amber-300",
   completed: "text-emerald-300",
@@ -19,6 +20,7 @@ const TONES: Readonly<Record<ResponseStatus, string>> = {
   "timed-out": "text-amber-300",
   "provider-unavailable": "text-rose-300",
   unavailable: "text-rose-300",
+  interrupted: "text-rose-300",
 };
 
 const fmt = (n: number | null) => (n === null ? "—" : n.toLocaleString("en-US"));
@@ -57,10 +59,24 @@ function SignInForm({ onSignIn }: { onSignIn: (code: string) => Promise<string |
 }
 
 /**
+ * Text from a stream that did not complete: shown as it arrived, and labelled as partial so it is never
+ * mistaken for a complete answer.
+ */
+function PartialText({ text }: { text: string }) {
+  return (
+    <div className="flex flex-col gap-1 rounded-lg border border-dashed border-amber-400/70 p-3">
+      <p className="text-xs text-amber-300">Partial response: the stream ended before the answer was complete. This is not the full answer.</p>
+      <pre className="font-mono text-[12.5px] leading-5 whitespace-pre-wrap break-words text-fg">{text}</pre>
+    </div>
+  );
+}
+
+/**
  * The response area. It shows only what the server returned: the model's text as plain text (React
  * escapes it; no Markdown or HTML is interpreted), and the provider's reported usage next to the
  * server's measured duration. When execution is unavailable nothing is invented: a run ends in
- * "Not sent" without any request.
+ * "Not sent" without any request. A streamed answer grows in place; the status line announces the
+ * state changes, never each piece of text.
  */
 export function ResponsePanel({ state, view, headingId, onSignIn, onCancel }: { state: StudioState; view: StudioView; headingId: string; onSignIn: (code: string) => Promise<string | null>; onCancel: () => void }) {
   const outcome = state.lastRun?.outcome;
@@ -112,10 +128,26 @@ export function ResponsePanel({ state, view, headingId, onSignIn, onCancel }: { 
             <p className="text-sm leading-6 text-muted">The request passed validation and the server limits. Running it needs model execution to be enabled on the server; until then nothing is sent and no model has been called.</p>
           </>
         )}
-        {outcome?.kind === "generating" && (
+        {outcome?.kind === "generating" && view.streamed !== null && (
+          <>
+            <p className="text-base text-blue-300">{view.streamed.text === "" ? `Waiting for the first text from ${modelName}…` : `Receiving text from ${modelName}…`}</p>
+            {view.streamed.text === "" ? (
+              <p className="text-sm leading-6 text-muted">The server has checked the request again and opened the stream. Text appears here as the model writes it; thinking is not shown.</p>
+            ) : (
+              <pre aria-busy="true" className="font-mono text-[12.5px] leading-5 whitespace-pre-wrap break-words text-fg">
+                {view.streamed.text}
+              </pre>
+            )}
+            <p className="text-xs leading-5 text-muted">Cancel stops the stream and asks the provider to stop. Work the provider has already done may still be counted and billed.</p>
+            <button type="button" onClick={onCancel} className={`${secondaryButtonClass} self-start`}>
+              Cancel request
+            </button>
+          </>
+        )}
+        {outcome?.kind === "generating" && view.streamed === null && (
           <>
             <p className="text-base text-blue-300">Generating with {modelName}…</p>
-            <p className="text-sm leading-6 text-muted">The server checks the request again, then waits for the model&apos;s complete answer (no streaming yet).</p>
+            <p className="text-sm leading-6 text-muted">The server checks the request again, then waits for the model&apos;s complete answer (streaming is off).</p>
             <p className="text-xs leading-5 text-muted">Cancel stops waiting and asks the provider to stop. Work the provider has already done may still be counted and billed.</p>
             {/* Also here, not only next to Run: on phones the Output tab is showing while the request runs. */}
             <button type="button" onClick={onCancel} className={`${secondaryButtonClass} self-start`}>
@@ -154,7 +186,7 @@ export function ResponsePanel({ state, view, headingId, onSignIn, onCancel }: { 
         {outcome?.kind === "cancelled" && (
           <>
             <p className="text-base text-fg">The request was cancelled.</p>
-            <p className="text-sm leading-6 text-muted">No response was received. If the provider had already started, it may still count the work it did.</p>
+            <p className="text-sm leading-6 text-muted">{view.streamed?.partial ? "The stream stopped. The text below is what arrived before." : "No response was received."} If the provider had already started, it may still count the work it did.</p>
           </>
         )}
         {outcome?.kind === "timed-out" && (
@@ -177,6 +209,13 @@ export function ResponsePanel({ state, view, headingId, onSignIn, onCancel }: { 
             <p className="text-sm text-muted">{outcome.message}</p>
           </>
         )}
+        {outcome?.kind === "interrupted" && (
+          <>
+            <p className="text-base text-rose-300">The stream was interrupted.</p>
+            <p className="text-sm text-muted">{outcome.message} Nothing is retried automatically.</p>
+          </>
+        )}
+        {view.streamed?.partial && <PartialText text={view.streamed.text} />}
         {completed && (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -204,6 +243,13 @@ export function ResponsePanel({ state, view, headingId, onSignIn, onCancel }: { 
           <DetailRow label="Input tokens" value={fmt(usage?.inputTokens ?? null)} {...(usage?.cacheReadInputTokens != null || usage?.cacheWriteInputTokens != null ? { note: `Cache: ${fmt(usage.cacheReadInputTokens)} read, ${fmt(usage.cacheWriteInputTokens)} written` } : {})} />
           <DetailRow label="Output tokens" value={fmt(usage?.outputTokens ?? null)} {...(completed ? { note: "Includes the model's thinking" } : {})} />
           <DetailRow label="Duration" value={completed?.response.timing.totalMs == null ? "—" : `${fmt(completed.response.timing.totalMs)} ms`} {...(completed ? { note: `Measured on the server; ${fmt(completed.clientMs)} ms in your browser` } : {})} />
+          {view.streamed !== null && (
+            <DetailRow
+              label="First text"
+              value={completed?.response.timing.timeToFirstTextMs == null ? "—" : `${fmt(completed.response.timing.timeToFirstTextMs)} ms`}
+              note={`Measured on the server, to the first text delta (not the first token)${view.streamed.firstTextMs === null ? "" : `; ${fmt(view.streamed.firstTextMs)} ms in your browser`}`}
+            />
+          )}
         </dl>
         <p className="text-[11px] text-muted">Token counts are reported by the provider; durations are measured. Nothing here is estimated.</p>
       </div>

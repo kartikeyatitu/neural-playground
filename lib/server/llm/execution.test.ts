@@ -374,6 +374,7 @@ describe("POST /api/llm/generate with the Anthropic adapter and an injected SDK 
         sent.push(params);
         return answer(options.signal);
       },
+      stream: () => Promise.reject(new Error("not a streaming test")),
     };
     return { provider: createAnthropicProvider(api), sent };
   }
@@ -395,7 +396,7 @@ describe("POST /api/llm/generate with the Anthropic adapter and an injected SDK 
     const r = await t.handle(post(t.cookie()));
     expect(r.status).toBe(200);
     const json = (await r.json()) as { response: Record<string, unknown> };
-    expect(json.response).toEqual({ model: "claude-haiku-5-5", text: ANSWER, stopReason: "end", usage: { inputTokens: 31, outputTokens: 18, cacheReadInputTokens: null, cacheWriteInputTokens: null }, timing: { totalMs: 0, timeToFirstTokenMs: null }, providerRequestId: "req_011CXYZ" });
+    expect(json.response).toEqual({ model: "claude-haiku-5-5", text: ANSWER, stopReason: "end", usage: { inputTokens: 31, outputTokens: 18, cacheReadInputTokens: null, cacheWriteInputTokens: null }, timing: { totalMs: 0, timeToFirstTextMs: null }, providerRequestId: "req_011CXYZ" });
     expect(double.sent).toEqual([{ model: "claude-haiku-5-5", max_tokens: 256, messages: [{ role: "user", content: PROMPT }], output_config: { effort: "medium" }, stream: false }]);
     expect(t.logs[0]).toMatchObject({ outcome: "ok", provider: "anthropic", providerRequestId: "req_011CXYZ", inputTokens: 31, outputTokens: 18 });
     const logged = JSON.stringify(t.logs);

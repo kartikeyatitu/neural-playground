@@ -19,8 +19,8 @@ const FORBIDDEN: readonly (readonly [string, RegExp])[] = [
 ];
 
 describe("lib/llm boundaries", () => {
-  it("has exactly the six Milestone 1 modules", () => {
-    expect(sources.map((s) => s.file).sort()).toEqual(["concurrency.ts", "contract.ts", "models.ts", "policy.ts", "rate-limit.ts", "validate.ts"]);
+  it("has exactly the pure model-integration modules (M1, plus the M5 SSE codec)", () => {
+    expect(sources.map((s) => s.file).sort()).toEqual(["concurrency.ts", "contract.ts", "models.ts", "policy.ts", "rate-limit.ts", "sse.ts", "validate.ts"]);
   });
 
   it.each(FORBIDDEN)("contains no %s", (_label, pattern) => {

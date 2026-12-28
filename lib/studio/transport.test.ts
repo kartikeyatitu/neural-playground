@@ -14,7 +14,7 @@ const now = (() => {
 const error = (code: string, message: string, extra: Record<string, unknown> = {}) => ({ error: { code, message, retryable: false, requestId: "r", ...extra } });
 
 // #region tests-transport
-const LIMITS = { allowedModels: ["claude-haiku-5-5"], defaultModel: "claude-haiku-5-5", allowedEffort: ["low"], maxOutputTokens: 512, maxMessages: 20, maxInputCharacters: 20_000, maxMessageCharacters: 10_000 };
+const LIMITS = { allowedModels: ["claude-haiku-5-5"], defaultModel: "claude-haiku-5-5", allowedEffort: ["low"], maxOutputTokens: 512, maxMessages: 20, maxInputCharacters: 20_000, maxMessageCharacters: 10_000, streaming: false };
 const OFF = { executionAvailable: false, signedIn: false, limits: null };
 
 describe("execution status", () => {
@@ -64,7 +64,7 @@ describe("sign-in", () => {
 });
 
 describe("generate", () => {
-  const response = { model: "m", text: "t", stopReason: "end", usage: { inputTokens: 3, outputTokens: null, cacheReadInputTokens: null, cacheWriteInputTokens: null }, timing: { totalMs: 40, timeToFirstTokenMs: null }, providerRequestId: null };
+  const response = { model: "m", text: "t", stopReason: "end", usage: { inputTokens: 3, outputTokens: null, cacheReadInputTokens: null, cacheWriteInputTokens: null }, timing: { totalMs: 40, timeToFirstTextMs: null }, providerRequestId: null };
 
   it("maps a well-formed 200 to a completed outcome with the browser-measured time", async () => {
     expect(await sendGenerate({}, fixed(json({ response })), signal, now)).toEqual({ kind: "completed", response, clientMs: 50 });

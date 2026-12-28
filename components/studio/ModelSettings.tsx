@@ -136,10 +136,18 @@ export function ModelSettings({ state, view, policy, errors, dispatch, headingId
         <label htmlFor={`${id}-stream`} className="text-xs font-medium text-muted">
           Streaming
         </label>
-        <select id={`${id}-stream`} disabled value="off" aria-describedby={`${id}-stream-help`} className={controlClass}>
+        <select
+          id={`${id}-stream`}
+          disabled={!view.streamControl.available}
+          value={state.stream && view.streamControl.available ? "on" : "off"}
+          onChange={(e) => dispatch({ type: "stream", on: e.target.value === "on" })}
+          aria-describedby={`${id}-stream-help`}
+          className={controlClass}
+        >
           <option value="off">Off</option>
+          <option value="on">On</option>
         </select>
-        <Help id={`${id}-stream-help`}>Available in a later milestone.</Help>
+        <Help id={`${id}-stream-help`}>{view.streamControl.available ? "On: text appears as the model writes it (Server-Sent Events). Off: the complete answer arrives at once." : view.streamControl.reason}</Help>
       </div>
     </StudioPanel>
   );

@@ -32,14 +32,16 @@ export type RemoteOutcome =
   | { readonly kind: "cancelled" }
   | { readonly kind: "timed-out"; readonly message: string }
   | { readonly kind: "provider-unavailable"; readonly message: string; readonly retryable: boolean }
-  | { readonly kind: "unavailable"; readonly message: string };
+  | { readonly kind: "unavailable"; readonly message: string }
+  /** Streaming only: the stream broke off without a terminal event, or the server sent an invalid one. */
+  | { readonly kind: "interrupted"; readonly message: string };
 
 const UNAVAILABLE = "Model execution is not available yet.";
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** The code, message, retry advice and field errors of an API error body, or null when the body is not one. */
-function errorOf(body: unknown): { readonly code: string; readonly message: string; readonly retryable: boolean; readonly fields: readonly LlmFieldError[] } | null {
+export function errorOf(body: unknown): { readonly code: string; readonly message: string; readonly retryable: boolean; readonly fields: readonly LlmFieldError[] } | null {
   if (!isRecord(body) || !isRecord(body.error)) return null;
   const { code, message, retryable, fields } = body.error;
   if (typeof code !== "string" || typeof message !== "string") return null;
@@ -53,7 +55,7 @@ const STOP_REASONS: readonly LlmStopReason[] = ["end", "max-tokens", "refusal", 
 const countOrNull = (v: unknown) => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null);
 
 /** A completed response, checked field by field; anything malformed is treated as no response. */
-function responseOf(body: unknown): LlmResponse | null {
+export function responseOf(body: unknown): LlmResponse | null {
   if (!isRecord(body) || !isRecord(body.response)) return null;
   const { model, text, stopReason, usage, timing, providerRequestId } = body.response;
   const stop = STOP_REASONS.find((s) => s === stopReason);
@@ -63,7 +65,7 @@ function responseOf(body: unknown): LlmResponse | null {
     text,
     stopReason: stop,
     usage: { inputTokens: countOrNull(usage.inputTokens), outputTokens: countOrNull(usage.outputTokens), cacheReadInputTokens: countOrNull(usage.cacheReadInputTokens), cacheWriteInputTokens: countOrNull(usage.cacheWriteInputTokens) },
-    timing: { totalMs: countOrNull(timing.totalMs), timeToFirstTokenMs: countOrNull(timing.timeToFirstTokenMs) },
+    timing: { totalMs: countOrNull(timing.totalMs), timeToFirstTextMs: countOrNull(timing.timeToFirstTextMs) },
     providerRequestId: typeof providerRequestId === "string" ? providerRequestId : null,
   };
 }
@@ -80,13 +82,13 @@ export function parseExecutionLimits(value: unknown): ExecutionLimits | null {
   if (!isRecord(value)) return null;
   const models = strings(value.allowedModels);
   const efforts = strings(value.allowedEffort);
-  const { defaultModel, maxOutputTokens, maxMessages, maxInputCharacters, maxMessageCharacters } = value;
-  if (!models || !efforts || typeof defaultModel !== "string") return null;
+  const { defaultModel, maxOutputTokens, maxMessages, maxInputCharacters, maxMessageCharacters, streaming } = value;
+  if (!models || !efforts || typeof defaultModel !== "string" || typeof streaming !== "boolean") return null;
   if (!positiveInt(maxOutputTokens) || !positiveInt(maxMessages) || !positiveInt(maxInputCharacters) || !positiveInt(maxMessageCharacters)) return null;
   if (!models.every((id) => findModel(id) !== null)) return null;
   const allowedEffort = efforts.filter((e): e is EffortLevel => EFFORT_LEVELS.some((l) => l === e));
   if (allowedEffort.length !== efforts.length) return null;
-  const limits: ExecutionLimits = { allowedModels: [...models], defaultModel, allowedEffort, maxOutputTokens, maxMessages, maxInputCharacters, maxMessageCharacters };
+  const limits: ExecutionLimits = { allowedModels: [...models], defaultModel, allowedEffort, maxOutputTokens, maxMessages, maxInputCharacters, maxMessageCharacters, streaming };
   return validatePolicy(policyWithLimits(DEFAULT_POLICY, limits)).length === 0 ? limits : null;
 }
 
@@ -135,6 +137,11 @@ export async function sendGenerate(body: Record<string, unknown>, fetchFn: Fetch
   if (signal.aborted) return { kind: "cancelled" };
   const response = r.ok ? responseOf(json) : null;
   if (response) return { kind: "completed", response, clientMs: Math.round(now() - started) };
+  return outcomeOfErrorResponse(r, json);
+}
+
+/** A non-success HTTP answer as an outcome (shared by the JSON and the streaming requests). */
+export function outcomeOfErrorResponse(r: Response, json: unknown): RemoteOutcome {
   const error = errorOf(json);
   const message = error?.message ?? "The request could not complete.";
   const retry = Number(r.headers.get("retry-after"));

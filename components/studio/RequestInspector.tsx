@@ -77,8 +77,16 @@ export function RequestInspector({ state, view, policy }: { state: StudioState; 
             <DetailRow label="Stop reason" value={completed ? STOP_REASON_LABELS[completed.response.stopReason] : "—"} />
             <DetailRow label="Input tokens" value={fmt(completed?.response.usage.inputTokens ?? null)} note="Reported by the provider" />
             <DetailRow label="Output tokens" value={fmt(completed?.response.usage.outputTokens ?? null)} note="Reported by the provider" />
+            <DetailRow label="Streaming" value={state.lastRun?.stream ? "On" : state.lastRun ? "Off" : state.stream ? "On" : "Off"} note={state.lastRun ? "For the last run" : "For the draft"} />
             <DetailRow label="Server duration" value={completed?.response.timing.totalMs == null ? "—" : `${fmt(completed.response.timing.totalMs)} ms`} note="Measured around the provider call" />
             <DetailRow label="Browser duration" value={completed ? `${fmt(completed.clientMs)} ms` : "—"} note="Measured in this browser, network included" />
+            {view.streamed !== null && (
+              <>
+                <DetailRow label="First text, server" value={completed?.response.timing.timeToFirstTextMs == null ? "—" : `${fmt(completed.response.timing.timeToFirstTextMs)} ms`} note="From the provider call to the first text delta; not token timing" />
+                <DetailRow label="First text, browser" value={view.streamed.firstTextMs === null ? "—" : `${fmt(view.streamed.firstTextMs)} ms`} note="From sending the request to the first text shown here" />
+                <DetailRow label="Response" value={view.streamed.partial ? "Partial" : completed ? "Complete" : "—"} note={view.streamed.partial ? "The stream ended before the answer was complete" : "Usage is the provider's final report"} />
+              </>
+            )}
             <DetailRow label="Provider request id" value={completed?.response.providerRequestId ?? "—"} note="For support; not a secret" />
           </dl>
         )}

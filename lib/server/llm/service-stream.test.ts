@@ -1,0 +1,170 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { LlmRequest } from "../../llm/contract";
+import { findModel } from "../../llm/models";
+import { executeStream, MAX_RESPONSE_TEXT, type StreamExecution, type StreamStep } from "./service";
+import { createTestProvider, testFinalOutput, type TestStreamStep } from "./test-provider";
+
+const HAIKU = findModel("claude-haiku-5-5");
+if (!HAIKU) throw new Error("missing model");
+const request: LlmRequest = { model: "claude-haiku-5-5", messages: [{ role: "user", content: "hi" }], settings: { maxOutputTokens: 64, effort: "low" }, stream: true };
+
+function start(script: readonly TestStreamStep[], options: { timeoutMs?: number; idleTimeoutMs?: number; signal?: AbortSignal } = {}) {
+  const provider = createTestProvider({ kind: "success" }, { stream: script });
+  const execution = executeStream(request, HAIKU as NonNullable<typeof HAIKU>, options.signal ?? new AbortController().signal, { provider, timeoutMs: options.timeoutMs ?? 10_000, idleTimeoutMs: options.idleTimeoutMs ?? 2_000, now: () => Date.now() });
+  return { provider, execution };
+}
+
+/** Every step until the end (null). */
+async function drain(execution: StreamExecution): Promise<StreamStep[]> {
+  const steps: StreamStep[] = [];
+  for (;;) {
+    const step = await execution.next();
+    if (step === null) return steps;
+    steps.push(step);
+  }
+}
+const codeOf = (step: StreamStep | undefined) => (step?.type === "error" ? step.failure.error.code : step?.type);
+const diagnosticOf = (step: StreamStep | undefined) => (step?.type === "error" ? step.failure.diagnostic : undefined);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(0);
+});
+afterEach(() => vi.useRealTimers());
+
+// #region tests-service-stream
+describe("executeStream", () => {
+  it("streams text deltas in order, then one done with provider usage and server timing", async () => {
+    const { execution, provider } = start([{ step: "activity" }, { step: "text", text: "SELECT", delayMs: 120 }, { step: "text", text: " 1;", delayMs: 30 }, { step: "final", output: "auto", delayMs: 10 }]);
+    const pending = drain(execution);
+    await vi.runAllTimersAsync();
+    const steps = await pending;
+    expect(steps.map((s) => (s.type === "delta" ? s.text : s.type))).toEqual(["SELECT", " 1;", "done"]);
+    const done = steps[2];
+    if (done?.type !== "done") throw new Error("expected done");
+    expect(done.response).toMatchObject({ text: "SELECT 1;", usage: { inputTokens: 7, outputTokens: 3 }, providerRequestId: "req_test_stream", timing: { totalMs: 160, timeToFirstTextMs: 120 } });
+    expect(await execution.opened).toBeNull();
+    await execution.settled;
+    expect(provider.closedStreams()).toBe(1);
+    expect(provider.streamCalls[0]).toMatchObject({ effort: "low", idleTimeoutMs: 2_000 });
+  });
+
+  it("completes an empty answer with no deltas and no first-text time", async () => {
+    const { execution } = start([{ step: "activity" }, { step: "final", output: testFinalOutput("") }]);
+    const steps = await drain(execution);
+    expect(steps).toHaveLength(1);
+    expect(steps[0]).toMatchObject({ type: "done", response: { text: "", timing: { timeToFirstTextMs: null } } });
+  });
+
+  it("never calls the provider for a cancelled request or one without time left", async () => {
+    const aborted = new AbortController();
+    aborted.abort();
+    const cancelled = start([{ step: "final", output: "auto" }], { signal: aborted.signal });
+    expect(await cancelled.execution.opened).toMatchObject({ error: { code: "cancelled" }, diagnostic: "caller-aborted-before-start" });
+    expect(cancelled.provider.streamCalls).toHaveLength(0);
+    const late = start([{ step: "final", output: "auto" }], { timeoutMs: 0 });
+    expect(await late.execution.opened).toMatchObject({ error: { code: "timeout" }, diagnostic: "deadline-before-start" });
+    expect(late.provider.streamCalls).toHaveLength(0);
+  });
+
+  it("reports a failure before the first provider event through opened, as an HTTP-level error", async () => {
+    const { execution } = start([{ step: "fail", kind: "rate-limited" }]);
+    expect(await execution.opened).toMatchObject({ error: { code: "provider-rate-limited" }, diagnostic: "provider-rate-limited" });
+    expect(codeOf((await drain(execution))[0])).toBe("provider-rate-limited");
+  });
+
+  it("ends with an error step for a failure after text started, keeping the earlier deltas", async () => {
+    const { execution, provider } = start([{ step: "text", text: "partial" }, { step: "fail", kind: "overloaded" }]);
+    const steps = await drain(execution);
+    expect(steps.map((s) => s.type)).toEqual(["delta", "error"]);
+    expect(codeOf(steps[1])).toBe("provider-unavailable");
+    await execution.settled;
+    expect(provider.closedStreams()).toBe(1);
+  });
+
+  it("times out when the provider goes quiet for longer than the idle timeout", async () => {
+    const { execution, provider } = start([{ step: "text", text: "a" }, { step: "hang" }], { idleTimeoutMs: 500 });
+    const pending = drain(execution);
+    await vi.advanceTimersByTimeAsync(499);
+    await vi.advanceTimersByTimeAsync(2);
+    const steps = await pending;
+    expect(steps.map((s) => s.type)).toEqual(["delta", "error"]);
+    expect(steps[1]).toMatchObject({ failure: { error: { code: "timeout", message: "The model stopped sending for too long." }, diagnostic: "idle" } });
+    await execution.settled;
+    expect(provider.closedStreams()).toBe(1);
+  });
+
+  it("enforces the overall deadline even while every gap stays under the idle timeout", async () => {
+    const script: TestStreamStep[] = Array.from({ length: 20 }, () => ({ step: "text", text: ".", delayMs: 400 }));
+    const { execution } = start([...script, { step: "final", output: "auto" }], { timeoutMs: 3_000, idleTimeoutMs: 1_000 });
+    const pending = drain(execution);
+    await vi.advanceTimersByTimeAsync(3_100);
+    const steps = await pending;
+    expect(steps.filter((s) => s.type === "delta")).toHaveLength(7);
+    expect(steps.at(-1)).toMatchObject({ failure: { error: { code: "timeout" }, diagnostic: "deadline" } });
+  });
+
+  it("cancels during generation: the provider is aborted, closed, and the step says cancelled", async () => {
+    const { execution, provider } = start([{ step: "text", text: "a" }, { step: "text", text: "b", delayMs: 5_000 }]);
+    expect(await execution.next()).toEqual({ type: "delta", text: "a" });
+    const next = execution.next();
+    execution.cancel();
+    expect(codeOf((await next) ?? undefined)).toBe("cancelled");
+    expect(await execution.next()).toBeNull();
+    await execution.settled;
+    expect(provider.streamCalls[0]?.signal.aborted).toBe(true);
+    expect(provider.closedStreams()).toBe(1);
+  });
+
+  it("follows the caller's signal (a client disconnect) the same way", async () => {
+    const caller = new AbortController();
+    const { execution } = start([{ step: "text", text: "a" }, { step: "hang" }], { signal: caller.signal });
+    expect((await execution.next())?.type).toBe("delta");
+    const next = execution.next();
+    caller.abort();
+    expect(diagnosticOf((await next) ?? undefined)).toBe("caller-aborted");
+  });
+
+  it("ends at the deadline even if the provider ignores its signal, and settles only when it finishes", async () => {
+    const { execution } = start([{ step: "text", text: "a" }, { step: "ignore-abort", ms: 8_000 }, { step: "final", output: "auto" }], { timeoutMs: 2_000, idleTimeoutMs: 10_000 });
+    let settled = false;
+    void execution.settled.then(() => {
+      settled = true;
+    });
+    const pending = drain(execution);
+    await vi.advanceTimersByTimeAsync(2_001);
+    expect(codeOf((await pending).at(-1))).toBe("timeout");
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(settled).toBe(true);
+  });
+
+  it("rejects malformed events, unknown event types, a missing final event and a final text that differs", async () => {
+    const cases: [TestStreamStep[], string][] = [
+      [[{ step: "raw", value: "not an object" }], "stream-malformed-event"],
+      [[{ step: "raw", value: { type: "text", text: 42 } }], "stream-malformed-text"],
+      [[{ step: "raw", value: { type: "thinking", text: "secret reasoning" } }], "stream-unknown-event"],
+      [[{ step: "text", text: "a" }], "stream-incomplete"],
+      [[{ step: "text", text: "a" }, { step: "final", output: testFinalOutput("b") }], "stream-text-mismatch"],
+      [[{ step: "final", output: { text: 42 } }], "invalid-output"],
+    ];
+    for (const [script, diagnostic] of cases) {
+      const steps = await drain(start(script).execution);
+      expect(diagnosticOf(steps.at(-1)), diagnostic).toBe(diagnostic);
+      expect(codeOf(steps.at(-1)), diagnostic).toBe("invalid-provider-response");
+    }
+  });
+
+  it("caps the total text, independent of the provider", async () => {
+    const { execution } = start([{ step: "text", text: "x".repeat(MAX_RESPONSE_TEXT) }, { step: "text", text: "y" }]);
+    const steps = await drain(execution);
+    expect(diagnosticOf(steps.at(-1))).toBe("stream-too-long");
+  });
+
+  it("reports unexpected provider errors without their details", async () => {
+    const steps = await drain(start([{ step: "text", text: "a" }, { step: "throw" }]).execution);
+    expect(steps.at(-1)).toMatchObject({ failure: { error: { code: "provider-unavailable", message: "The model service is unavailable." }, diagnostic: "provider-unexpected" } });
+    expect(JSON.stringify(steps)).not.toContain("internal details");
+  });
+});
+// #endregion

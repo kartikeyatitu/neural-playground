@@ -31,9 +31,10 @@ import { readSessionCookie, verifySessionToken } from "../auth/session";
 import type { ConfigResult, ServerConfig } from "../config/env";
 import { isJsonContentType, isSameOrigin, parseJson, readBoundedText } from "../http/request";
 import { errorResponse, jsonResponse, llmError } from "../http/response";
+import { sseResponse, type StreamSource } from "../http/sse";
 import type { LimiterStore } from "../limiter-store";
 import type { LlmProvider } from "./provider";
-import { executeGeneration } from "./service";
+import { executeGeneration, executeStream, type StreamExecution } from "./service";
 
 /** The least time worth starting a provider call with; less than this is refused as a timeout. */
 export const MIN_PROVIDER_BUDGET_MS = 1_000;
@@ -57,6 +58,10 @@ export interface ExecutionLog {
   readonly outputTokens?: number;
   readonly cacheReadInputTokens?: number;
   readonly cacheWriteInputTokens?: number;
+  /** Streaming requests only. */
+  readonly stream?: true;
+  /** Streaming only: server time from the provider call to the first text delta, when there was one. */
+  readonly timeToFirstTextMs?: number;
 }
 
 export interface ExecutionDeps {
@@ -91,6 +96,59 @@ export function createGenerateHandler(deps: ExecutionDeps): (request: Request) =
       return response;
     };
     const fail = (error: LlmError, outcome: string, options: { status?: number; headers?: Readonly<Record<string, string>> } = {}) => reply(errorResponse(error, requestId, options), outcome);
+
+    /**
+     * The SSE stream for an opened execution: `start`, the deltas, then exactly one terminal event.
+     * The log line is written once, when the stream ends: at its terminal event, or when the client
+     * disconnects first.
+     */
+    const streamReply = (streaming: StreamExecution, modelId: string): Response => {
+      let logged = false;
+      const logEnd = (outcome: string) => {
+        if (logged) return;
+        logged = true;
+        const first = streaming.timing().firstTextMs;
+        deps.log({ requestId, route: "generate", status: 200, outcome, ...(codeId ? { codeId } : {}), ...(model ? { model } : {}), durationMs: Math.round(deps.monotonic() - started), ...(providerId ? { provider: providerId } : {}), ...usage, stream: true, ...(first === null ? {} : { timeToFirstTextMs: first }) });
+      };
+      let phase: "start" | "body" | "ended" = "start";
+      const source: StreamSource = {
+        async next() {
+          if (phase === "start") {
+            phase = "body";
+            return { type: "start", model: modelId, requestId };
+          }
+          if (phase === "ended") return null;
+          const step = await streaming.next();
+          if (step === null) {
+            phase = "ended";
+            return null;
+          }
+          if (step.type === "delta") return { type: "delta", text: step.text };
+          phase = "ended";
+          if (step.type === "done") {
+            const { usage: tokens, providerRequestId } = step.response;
+            usage = {
+              ...(providerRequestId === null ? {} : { providerRequestId }),
+              ...(tokens.inputTokens === null ? {} : { inputTokens: tokens.inputTokens }),
+              ...(tokens.outputTokens === null ? {} : { outputTokens: tokens.outputTokens }),
+              ...(tokens.cacheReadInputTokens === null ? {} : { cacheReadInputTokens: tokens.cacheReadInputTokens }),
+              ...(tokens.cacheWriteInputTokens === null ? {} : { cacheWriteInputTokens: tokens.cacheWriteInputTokens }),
+            };
+            logEnd("ok");
+            return { type: "done", response: step.response };
+          }
+          if (step.failure.providerRequestId !== undefined) usage = { providerRequestId: step.failure.providerRequestId };
+          logEnd(step.failure.diagnostic);
+          return { type: "error", error: { ...step.failure.error, requestId } };
+        },
+        cancel() {
+          streaming.cancel();
+          if (phase !== "ended") logEnd("client-disconnected");
+          phase = "ended";
+        },
+      };
+      return sseResponse(source, requestId);
+    };
     // One deadline for the whole request, counted from its arrival: upload, validation and the
     // provider call all spend from the same budget.
     const remaining = (config: ServerConfig) => started + config.policy.requestTimeoutMs - deps.monotonic();
@@ -145,6 +203,25 @@ export function createGenerateHandler(deps: ExecutionDeps): (request: Request) =
         return lease.reason === "instance-busy"
           ? fail(llmError("busy", "The server is busy. Try again shortly.", { retryAfterMs: 2_000 }), "instance-busy", { status: 503 })
           : fail(llmError("busy", "A request is already running for this access code."), lease.reason);
+      }
+
+      if (parsed.value.stream) {
+        let streaming: StreamExecution;
+        try {
+          streaming = executeStream(parsed.value, capabilities, request.signal, { provider, timeoutMs: remaining(config), idleTimeoutMs: config.policy.streamIdleTimeoutMs, now: deps.monotonic });
+        } catch (error) {
+          deps.store.release(requestId);
+          throw error;
+        }
+        // As for non-streaming calls, capacity is released when the provider's work has really ended.
+        void streaming.settled.finally(() => deps.store.release(requestId));
+        const failure = await streaming.opened;
+        if (failure !== null) {
+          // Nothing has been sent yet: an ordinary HTTP error, exactly as without streaming.
+          if (failure.providerRequestId !== undefined) usage = { providerRequestId: failure.providerRequestId };
+          return fail(failure.error, failure.diagnostic);
+        }
+        return streamReply(streaming, capabilities.id);
       }
 
       let execution;

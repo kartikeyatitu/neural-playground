@@ -137,7 +137,7 @@ describe("checkPolicy", () => {
 
 describe("published execution limits", () => {
   it("publish what a request may ask for, and nothing about throttling or the kill switch", () => {
-    expect(executionLimits({ ...DEFAULT_POLICY, enabled: true })).toEqual({ allowedModels: ["claude-haiku-5-5", "claude-sonnet-5-6"], defaultModel: "claude-haiku-5-5", allowedEffort: ["low", "medium", "high"], maxOutputTokens: 2_048, maxMessages: 20, maxInputCharacters: 20_000, maxMessageCharacters: 10_000 });
+    expect(executionLimits({ ...DEFAULT_POLICY, enabled: true })).toEqual({ allowedModels: ["claude-haiku-5-5", "claude-sonnet-5-6"], defaultModel: "claude-haiku-5-5", allowedEffort: ["low", "medium", "high"], maxOutputTokens: 2_048, maxMessages: 20, maxInputCharacters: 20_000, maxMessageCharacters: 10_000, streaming: false });
   });
 
   it("apply on top of a base policy, which keeps its own throttling and switch", () => {
@@ -149,5 +149,16 @@ describe("published execution limits", () => {
 
   it("are refused as a policy when no effort level is allowed", () => {
     expect(validatePolicy({ ...DEFAULT_POLICY, allowedEffort: [] })).toEqual(["allowedEffort must list at least one level."]);
+  });
+});
+
+describe("streaming policy (M5)", () => {
+  it("allows stream: true only when the policy enables streaming and the model supports it", () => {
+    const streaming = { ...on, streamingEnabled: true };
+    expect(paths(checkPolicy(request({ stream: true }), on))).toEqual(["stream"]);
+    expect(checkPolicy(request({ stream: true }), streaming).allowed).toBe(true);
+    const noStream = MODEL_REGISTRY.map((m) => (m.id === "claude-haiku-5-5" ? { ...m, streaming: false } : m));
+    const refused = checkPolicy(request({ stream: true }), streaming, noStream);
+    expect(refused.allowed ? [] : refused.errors).toEqual([{ path: "stream", message: "Claude Haiku 5.5 does not support streaming." }]);
   });
 });

@@ -60,7 +60,7 @@ describe("Prompt Studio and the server's published limits (M4B configuration)", 
     expect(status).toEqual({
       executionAvailable: true,
       signedIn: false,
-      limits: { allowedModels: ["claude-haiku-5-5"], defaultModel: "claude-haiku-5-5", allowedEffort: ["low"], maxOutputTokens: 512, maxMessages: 20, maxInputCharacters: 20_000, maxMessageCharacters: 10_000 },
+      limits: { allowedModels: ["claude-haiku-5-5"], defaultModel: "claude-haiku-5-5", allowedEffort: ["low"], maxOutputTokens: 512, maxMessages: 20, maxInputCharacters: 20_000, maxMessageCharacters: 10_000, streaming: false },
     });
     const state = apply(initialStudioState(DEFAULT_POLICY.defaultModel), { type: "execution", status });
     expect(state).toMatchObject({ model: "claude-haiku-5-5", effort: "low", maxOutputTokens: "512", settingsNotice: "Adjusted to this server's limits: effort low, maximum output 512 tokens." });
