@@ -463,7 +463,7 @@ and acceptance criteria. **Implemented** marks M1 code.
 | M2 | Prompt Studio frontend | C11; the route, sidebar entry and Learning Hub card; all no-network Figma states | No | None | Merged (PR #16); live. The draft handoff from Experiments moves to M6 |
 | M3 | Secure server skeleton | C5, C8, C9, and the C10 client. The test provider is injected by tests only and never wired into a route (the earlier "refused in production" idea was replaced by never wiring it) | No | None | Merged (PR #17); live with no provider wired |
 | M4 | Anthropic adapter, non-streaming | C7 `generate`, wiring, the manual smoke test | Yes, after the gate | `@anthropic-ai/sdk` 1.25.0 | M4A merged (PR #19); live with execution disabled. M4B pre-activation corrections merged (PR #21, §14); activation awaits approval and the §8 checklist |
-| M5 | Streaming and cancellation | C7 `stream`, SSE, idle timeout, end-to-end cancel | Yes | None | M4 review |
+| M5 | Streaming and cancellation | C7 `stream`, SSE, idle timeout, end-to-end cancel | Yes, after a separate gate | None | Developed on `feature/prompt-studio-streaming` (§15), awaiting review; live activation needs its own approval |
 | M6 | Curriculum integration and hardening | C12; firewall rule; client-bundle secret check | Yes | None | M5 review |
 
 ## 8. Live-execution gate (amendment 7)
@@ -631,3 +631,13 @@ Full report: `docs/phase-02-m4b-activation-report.md`.
   as its local policy (`studioPolicy`), and fits the draft to them with a visible notice
   (`fitDraftToLimits`), never changing a run already sent. The server's full policy stays authoritative.
 - **`LLM_ALLOWED_EFFORT`** narrows the effort levels (M4B uses `low`); `validatePolicy` refuses an empty list.
+
+## 15. M5: Streaming (developed on `feature/prompt-studio-streaming`, not merged)
+
+Full report: `docs/phase-02-m5-streaming-report.md`. As designed in §4.2 and the M4 report §16, with these
+decisions: streaming is a branch of the existing generate pipeline after the lease (no second route); the
+stream opens on the provider's first event, so earlier failures stay HTTP errors; the SSE body is a pull-based
+`ReadableStream` (backpressure); adapters yield neutral `text` / `activity` / `final` events and the service
+enforces the deadline, an idle timeout and cancellation; the client is `fetch` + a streaming `TextDecoder` + a
+pure WHATWG SSE parser + a protocol state machine, with deltas batched per animation frame. `timeToFirstTokenMs`
+is renamed `timeToFirstTextMs` (first visible text, not token timing). Off by default (`LLM_STREAMING_ENABLED`).
