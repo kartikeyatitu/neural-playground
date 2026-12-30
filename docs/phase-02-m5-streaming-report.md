@@ -1,7 +1,7 @@
 # Phase 02 · M5: Streaming LLM execution
 
-**Status (2026-12-28): developed and verified on `feature/prompt-studio-streaming`; not merged or
-deployed.**
+**Status (2026-12-30): merged in PR #24, with streaming off.** Live streaming activation needs its own
+approval (§11).
 
 - Streaming is off by default (`LLM_STREAMING_ENABLED` is unset), and Production execution stays disabled.
 - No real provider was called during development. Every test and browser check uses deterministic

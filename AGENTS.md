@@ -28,8 +28,9 @@ The design is in `docs/model-integration-architecture.md`.
 
 - **Exists:** M1 (pure `lib/llm/`), M2 (Prompt Studio), M3 (secure backend in `lib/server/` and `app/api/llm/*`) and
   M4A (Anthropic adapter in `lib/server/llm/providers/`, `@anthropic-ai/sdk` pinned). See `docs/phase-02-m4-anthropic-integration-report.md`.
-- **Until M4B is approved:** no deployment sets `LLM_ENABLED`, `LLM_PROVIDER` or `ANTHROPIC_API_KEY`; no API key is
-  created and no live model call is made. Activation follows `docs/phase-02-m4b-activation-report.md`, Production scope only.
+- **M4B is complete:** Production holds the credentials with `LLM_ENABLED=false`. Execution was enabled once for the
+  controlled experiment and then disabled. Never enable it, and never make a live model call, without a new explicit
+  approval. Activation follows `docs/phase-02-m4b-activation-report.md`, Production scope only.
 
 - `lib/llm/` M1 modules stay pure: no environment, network, timers or UI imports (`lib/llm/boundaries.test.ts`).
 - Server code lives in `lib/server/`. Every file starts with `import "server-only"`, and only `lib/server/config/env.ts` reads `process.env` (`lib/server/boundaries.test.ts`). Pages, components, `lib/studio` and `lib/llm` never import `lib/server`.
