@@ -1,15 +1,21 @@
 # Phase 02 · M4B: Controlled real model activation
 
-**Status (2026-12-28): pre-activation.** The two code corrections required before any paid call were
-merged on the project owner's request as PR #21 (`f9707dc`) and deployed to production. Nothing else has
-happened yet:
+**Status (2026-12-28): complete.** M4B activated real execution once, ran the first controlled
+experiment, and returned Production to disabled.
 
-- No Anthropic workspace, credit purchase, spend limit or API key exists for this project.
-- No credential is configured in Vercel. Production still reports `{"executionAvailable":false}`.
-- No model has been called. The first-experiment section (§8) has no results yet.
-
-Activation happens only after the owner completes the manual setup in §6 and approves activation
-separately.
+- **Pre-activation corrections:** merged as PR #21 (`f9707dc`) and live.
+- **Setup:** the owner completed the manual setup in §6:
+  - a dedicated workspace with $5 of credits, auto-recharge off and a $1 monthly spend limit;
+  - Haiku 5.5 rate limits;
+  - a new key in that workspace, with the previously exposed key revoked;
+  - 14 Production-only variables.
+- **Activation:** on `dpl_6dtM5BpTo3zBFdRMada7Vh5TiDA9` (from 10:47 UTC), after all non-billable checks
+  passed (§7).
+- **Requests:** the owner reports **two intentional requests** to Claude Haiku 5.5. The approval covered
+  one controlled run; the results below are from the first. The second request's values were not
+  reported.
+- **Shutdown:** `LLM_ENABLED=false` with session invalidation, redeployed as
+  `dpl_2WecvjVWZNQmcCHHhfyRghhhTvgz` (live from 11:15:30 UTC). The disabled-mode checks pass (§7).
 
 Related documents:
 
@@ -298,7 +304,7 @@ produces the expected formats.
    - Nothing runs on page load or sign-in.
 5. Exactly one Run of the experiment in §8. If anything fails, stop and report; never retry automatically.
 
-**Shutdown after the experiment** (unless private execution is separately approved to stay on):
+**Shutdown after the experiment** (performed on 2026-12-28; see "Shutdown verification" below):
 
 1. Set `LLM_ENABLED=false` and redeploy. The API answers 503 `disabled`, and the Studio shows Execution
    unavailable.
@@ -312,6 +318,22 @@ off. Close it in one of two ways:
 - delete that deployment; or
 - confirm Deployment Protection covers it, and rely on access codes and session invalidation.
 
+**Shutdown verification (2026-12-28, 11:15 UTC):** the owner set `LLM_ENABLED=false`, configured
+session invalidation and redeployed. On `dpl_2WecvjVWZNQmcCHHhfyRghhhTvgz`:
+
+- `GET /api/llm/session` returns `{"executionAvailable":false,"signedIn":false,"limits":null}`,
+  `no-store`.
+- Generate and sign-in return 503 `disabled`, and GET generate returns 405.
+- The `git-main` and project aliases redirect to Vercel sign-in.
+- The pages return 200, and unknown paths return 404.
+
+Session invalidation cannot be observed from outside while execution is off, because the server does not
+read the session settings then. It takes effect if execution is ever enabled again. Still to do by the
+owner:
+
+- delete the activated deployment `dpl_6dtM5…`, or confirm its protection;
+- optionally, disable the API key until the next approved use.
+
 **Emergency order:**
 
 1. Disable or delete the API key in the Anthropic Console. This stops spend at the source for every
@@ -320,26 +342,63 @@ off. Close it in one of two ways:
 3. Invalidate sessions.
 4. Investigate with the request ids in the `llm-api` log lines.
 
-## 8. First experiment
+## 8. First experiment (2026-12-28)
 
-**Not run.** It runs once, after activation is approved, with these inputs:
+**Setup:**
+
+- Activated deployment: `dpl_6dtM5BpTo3zBFdRMada7Vh5TiDA9`, built from `main` at `be7f456` with
+  `LLM_ENABLED=true`. It first served Production at 10:47 UTC.
+- Before the run, every non-billable check passed (§7). The owner signed in in the Studio and pressed
+  Run once.
+
+**Inputs:**
 
 - **System:** "You are a PostgreSQL expert. Generate only read-only SQL."
 - **User:** "Schema: employees(id, name, department, salary). Generate a query to retrieve the names and
   IDs of employees in Engineering. Return only the SQL query."
 - **Settings:** `claude-haiku-5-5`, effort `low`, at most 512 output tokens, no streaming.
 
-**To be recorded from the actual run:**
+**Results**, as shown in the Studio's Response panel and Execution details, and reported by the owner:
 
-- the response text;
-- the requested and returned model;
-- input and output tokens as the provider reported them;
-- the stop reason;
-- the server duration and the browser duration;
-- the provider request id;
-- the Console's usage for the workspace.
+| Field | Value | Source |
+| --- | --- | --- |
+| Status | Completed | Server response (HTTP 200) |
+| Model | `claude-haiku-5-5`, requested and returned | The provider's `model` field. The server rejects any other model (`unexpected-model`). |
+| Input tokens | 85 | Provider-reported `usage.input_tokens` |
+| Output tokens | 27 | Provider-reported `usage.output_tokens` |
+| Stop reason | Finished (end of turn) | Provider `stop_reason: end_turn` |
+| Server duration | 605 ms | Measured on the server, around the provider call |
+| Browser duration | 988 ms | Measured in the browser, network included |
+| Effort, output cap | `low`, 512 | The request as built from the published limits |
 
-The generated SQL is not run against any database.
+**Response:**
+
+```sql
+SELECT id, name FROM employees WHERE department = 'Engineering';
+```
+
+The SQL was not run against any database. It is read-only, and it returns only the requested columns.
+
+**Cross-checks:**
+
+- **Model:** the requested and returned model are the same. Automatic fallbacks are off, and any other
+  model is refused.
+- **Output cap:** 27 output tokens, well under the 512 cap, with stop reason `end_turn`. The cap was not
+  reached.
+- **One attempt:** one Run; SDK retries are off (`maxRetries: 0`); the Studio sends one request at a time
+  and never resends. Before the run, every generate request in the checks had no session or came from
+  another site, so it was refused before the provider.
+- **Latency:** the browser figure (988 ms) is higher than the server figure (605 ms). The 383 ms
+  difference is network and TLS to Vercel, platform routing and the response transfer.
+- **Cost (estimated):** at list price, 85 × $0.10/M + 27 × $0.50/M ≈ **$0.000022**, about 0.002 cents.
+  This is not the billed amount. The Console shows actual billing, which can include rounding and tax.
+  The earlier estimate assumed at most about 200 input tokens and the full 512 output tokens.
+- **To be confirmed by the owner:**
+  - the Anthropic Console usage for the Neural Playground workspace (requests and tokens);
+  - the Vercel `llm-api` log line (`outcome: "ok"`, 85 and 27 tokens, the provider request id);
+  - the provider request id and the Submitted request tab, which were not part of the reported values.
+
+  No agent in this project has access to the Console, the Vercel logs or the owner's browser.
 
 ## 9. Known limitations
 
@@ -350,7 +409,113 @@ The generated SQL is not run against any database.
 - **Thinking billing** is not stated explicitly on the pricing page. Cost estimates assume the worst case.
 - **Configuration is checked only when enabled** (§6.4).
 - **Old deployment URLs** keep the configuration they were built with (§7).
+- **Two requests were made against an approval for one** (§8). Both were intentional, per the owner.
+  Future activations should record each request as it happens.
 - **The Vercel connector in this session cannot read the project,** so the owner confirms the variable
   names and scopes in the dashboard.
 - **Published limits are not authoritative.** They are shown before sign-in, because they are not secret
   and the Studio needs them to offer valid settings. The server still checks every request.
+
+## 10. End-to-end walkthrough of the first run
+
+Each step names the file that handled it, its input and output, the language feature it relies on, and
+why it is built that way. The excerpts are from `main`.
+
+1. **Draft and limits: Studio state** (`lib/studio/studio-state.ts`)
+   - **What happens:** the page loads and asks `GET /api/llm/session` for the status. The answer includes
+     the published limits, and `fitDraftToLimits` set effort `low` and the 512 cap, with a notice. The
+     owner typed the prompts.
+   - **Input and output:** the draft goes in; a provider-neutral request comes out of `buildStudioRequest`.
+   - **Concept:** a pure reducer with a derived view, and discriminated unions (`RunOutcome`).
+   - **Why:** the same functions run in the browser and on the server (`parseLlmRequest`,
+     `checkLimits`), so feedback is instant and the server still decides.
+2. **Run: Prompt Studio** (`components/studio/PromptStudio.tsx`)
+   - **What happens:** `planRun` validates locally. Because the browser is signed in, it returns
+     `send`. The run gets an id, and its exact request is recorded as a snapshot.
+
+     ```ts
+     void sendGenerate(plan.body, browserFetch, controller.signal, () => performance.now())
+       .then((outcome) => { dispatch({ type: "remote", runId, outcome }); /* ... */ })
+     ```
+
+   - **Concept:** `AbortController` for Cancel, and run ids so a late answer can never attach to a newer
+     run.
+3. **HTTP: Studio transport** (`lib/studio/transport.ts`)
+   - **What happens:** `POST /api/llm/generate` with the JSON body. The session cookie is HttpOnly and
+     the browser attaches it itself. The browser duration (988 ms) is measured around this call.
+   - **Concept:** injected `fetch`, and `unknown` narrowing of the answer (`responseOf`).
+   - **Why:** every server answer maps to exactly one Studio outcome, and the mapping is unit-tested.
+4. **Route** (`app/api/llm/generate/route.ts`)
+   - **What happens:** it only wires the handler, with `export const maxDuration = 60` and only `POST`
+     exported.
+   - **Why:** logic in route files cannot be tested with plain `Request` objects.
+5. **Pipeline** (`lib/server/llm/execution.ts`)
+   - **What happens:** method → kill switch and provider → origin → content type → session (signature,
+     expiry, revocation) → rate limits (per code, per instance) → bounded body within the upload deadline
+     → `parseLlmRequest` → `checkPolicy` (Haiku only, `low`, at most 512) → concurrency lease → service.
+   - **Concept:** early returns and dependency injection (`ExecutionDeps`).
+   - **Why:** cheap checks first, and nothing billable before authorization and policy.
+6. **Provider: runtime** (`lib/server/runtime.ts`)
+   - **What happens:** `resolveProvider(config)` created the Anthropic adapter lazily, once per key.
+     Nothing is created at import or build time.
+7. **Service** (`lib/server/llm/service.ts`)
+   - **What happens:** one deadline. The provider gets only the time left, plus an abort signal.
+
+     ```ts
+     return options.provider.generate({ request, model, effort: effectiveEffort(request, model), signal: controller.signal, timeoutMs });
+     ```
+
+   - **Concept:** promises, `setTimeout` with `AbortController`, and `try`/`finally`-style cleanup.
+   - **Why:** a cancelled or late request never starts a call, and its lease is released only when the
+     provider's work settles.
+8. **Request mapping** (`lib/server/llm/providers/anthropic-mapping.ts`)
+   - **What happens:** `toAnthropicRequest` builds
+     `{ model: "claude-haiku-5-5", max_tokens: 512, system, messages, output_config: { effort: "low" }, stream: false }`.
+   - **Concept:** SDK types (`MessageCreateParamsNonStreaming`).
+   - **Why:** a field the API rejects cannot even be written.
+9. **SDK call and guard** (`lib/server/llm/providers/anthropic.ts`)
+   - **What happens:** one `client.messages.create(params, { signal, timeout, maxRetries: 0 })`.
+     `guardRequests` checked the exact URL `https://api.anthropic.com/v1/messages` and exactly our
+     Bearer key, and sent the request with `redirect: "error"`.
+   - **Why:** nothing in the environment can redirect the key, add credentials or retry a billed call.
+10. **Response mapping** (`anthropic-mapping.ts`)
+    - **What happens:** `fromAnthropicMessage` treats the response as `unknown`:
+      - text blocks are joined;
+      - thinking blocks are skipped;
+      - any other block is invalid;
+      - the model must be `claude-haiku-5-5`;
+      - `end_turn` becomes `end`;
+      - usage of 85 and 27 is copied, never estimated.
+11. **Normalization and log** (`service.ts`, then `execution.ts`)
+    - **What happens:** `normalizeProviderOutput` validates once more, and the server duration (605 ms)
+      is added. The pipeline returns `{ response }` with `no-store`.
+    - **Log:** one `llm-api` line with ids, model, outcome, duration and tokens. Never the prompt or the
+      response.
+12. **Display** (`studio-state.ts`, `ResponsePanel.tsx`, `RequestInspector.tsx`)
+    - **What happens:** the `remote` action for the matching run id stores the outcome. The text is
+      rendered as plain text, and the Execution details tab shows the values in §8.
+
+**Other providers later.** The pipeline, service, Studio and contract never name Anthropic. To add a
+provider:
+
+- **OpenAI or Gemini:** a new `lib/server/llm/providers/<name>.ts` implementing `LlmProvider`, its own
+  mapping functions, registry entries in `lib/llm/models.ts`, and a new `LLM_PROVIDER` value.
+- **Amazon Bedrock:** the same, with Bedrock's SDK and IAM credentials instead of an API key.
+- **Local models** (for example an OpenAI-compatible local server): an adapter whose guard allows only
+  the configured local URL.
+
+Each adapter keeps the same rules: an outbound guard, no SDK retries, untrusted responses, and usage
+copied from the provider.
+
+## 11. Recommended M5 (not started)
+
+M5 is streaming, as designed in `docs/phase-02-m4-anthropic-integration-report.md` §16:
+
+- Server-Sent Events over `fetch`, with `start`, `delta`, `done` and `error` events.
+- `client.messages.stream` in the adapter, with the same guard, deadline and idle timeout.
+- Cancellation from browser to server to SDK.
+- A pure incremental SSE decoder in `lib/studio`.
+- Time to first token measured on the server.
+
+It needs its own approval before any work starts. Execution stays disabled until a later activation is
+approved separately.
