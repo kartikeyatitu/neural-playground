@@ -12,7 +12,7 @@ import "server-only";
  */
 import type Anthropic from "@anthropic-ai/sdk";
 import type { LlmStopReason } from "../../../llm/contract";
-import type { ProviderCall } from "../provider";
+import type { ProviderCall, ProviderStreamEvent } from "../provider";
 
 // #region anthropic-request
 /**
@@ -39,6 +39,11 @@ export function toAnthropicRequest(call: ProviderCall): Anthropic.MessageCreateP
     ...(effort !== undefined && model.effort?.levels.includes(effort) ? { output_config: { effort } } : {}),
     stream: false,
   };
+}
+
+/** The same request with `stream: true`. Nothing else differs, so streaming cannot widen what is sent. */
+export function toAnthropicStreamRequest(call: ProviderCall): Anthropic.MessageCreateParamsStreaming {
+  return { ...toAnthropicRequest(call), stream: true };
 }
 // #endregion
 
@@ -100,6 +105,126 @@ export function fromAnthropicMessage(raw: unknown, expectedModel: string): Mappe
       stopReason,
       usage: { inputTokens: tokens(usage.input_tokens), outputTokens: tokens(usage.output_tokens), cacheReadInputTokens: tokens(usage.cache_read_input_tokens), cacheWriteInputTokens: tokens(usage.cache_creation_input_tokens) },
       providerRequestId: typeof raw._request_id === "string" && raw._request_id.length <= 200 ? raw._request_id : null,
+    },
+  };
+}
+// #endregion
+
+// #region anthropic-stream
+/**
+ * Translates the Messages API's raw stream events into provider-neutral stream events, one event at a
+ * time, treating each one as untrusted `unknown`. The rules match fromAnthropicMessage:
+ *
+ * - `message_start` must come first and name exactly the requested model. Its usage holds the input
+ *   tokens.
+ * - Text blocks stream as `text`. Thinking and redacted-thinking blocks only show that the model is
+ *   working (`activity`): with thinking display omitted they carry empty deltas and signatures, and
+ *   they are never forwarded either way. Any other block type invalidates the stream.
+ * - `message_delta` carries the stop reason and cumulative usage. The last report wins; nothing is
+ *   estimated from the text.
+ * - `message_stop` ends the stream with one `final` event. Its output has the same shape as the
+ *   non-streaming response, and its text is exactly the text deltas joined.
+ * - `ping` and unknown event types are only activity, as the docs require of clients ("handle unknown
+ *   event types gracefully"). Events after `message_stop` are ignored.
+ *
+ * Error events never reach this function: the SDK turns them into thrown APIErrors.
+ */
+export interface AnthropicStreamMapper {
+  push(raw: unknown): { readonly ok: true; readonly events: readonly ProviderStreamEvent[] } | { readonly ok: false; readonly problem: string };
+  /** Whether `message_stop` has been seen. */
+  readonly finished: () => boolean;
+}
+
+export function createAnthropicStreamMapper(expectedModel: string, providerRequestId: string | null): AnthropicStreamMapper {
+  let started = false;
+  let finished = false;
+  // Block types by stream index; a plain array, because indexes are small and dense.
+  const blocks: ("text" | "hidden")[] = [];
+  const parts: string[] = [];
+  let stopReason: LlmStopReason = "other";
+  let usage = { inputTokens: null as number | null, outputTokens: null as number | null, cacheReadInputTokens: null as number | null, cacheWriteInputTokens: null as number | null };
+  const activity: readonly ProviderStreamEvent[] = [{ type: "activity" }];
+  const bad = (problem: string) => ({ ok: false as const, problem });
+  const ok = (events: readonly ProviderStreamEvent[]) => ({ ok: true as const, events });
+  const readUsage = (u: unknown) => {
+    if (!isRecord(u)) return;
+    // Cumulative counts: a later report replaces an earlier one; an absent or null field keeps it.
+    usage = {
+      inputTokens: tokens(u.input_tokens) ?? usage.inputTokens,
+      outputTokens: tokens(u.output_tokens) ?? usage.outputTokens,
+      cacheReadInputTokens: tokens(u.cache_read_input_tokens) ?? usage.cacheReadInputTokens,
+      cacheWriteInputTokens: tokens(u.cache_creation_input_tokens) ?? usage.cacheWriteInputTokens,
+    };
+  };
+  const indexOf = (v: unknown) => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 && v < 1_000 ? v : null);
+
+  return {
+    finished: () => finished,
+    push(raw) {
+      if (finished) return ok([]);
+      if (!isRecord(raw) || typeof raw.type !== "string") return bad("malformed-event");
+      if (!started) {
+        if (raw.type === "ping") return ok(activity);
+        if (raw.type !== "message_start") return bad("missing-message-start");
+        const message = raw.message;
+        if (!isRecord(message) || message.role !== "assistant") return bad("malformed-message-start");
+        if (message.model !== expectedModel) return bad("unexpected-model");
+        started = true;
+        readUsage(message.usage);
+        return ok(activity);
+      }
+      switch (raw.type) {
+        case "content_block_start": {
+          const index = indexOf(raw.index);
+          const block = raw.content_block;
+          if (index === null || blocks[index] !== undefined || !isRecord(block) || typeof block.type !== "string") return bad("malformed-block-start");
+          if (block.type === "text") {
+            if (typeof block.text !== "string") return bad("malformed-block-start");
+            blocks[index] = "text";
+            if (block.text === "") return ok(activity);
+            parts.push(block.text);
+            return ok([{ type: "text", text: block.text }]);
+          }
+          if (HIDDEN_BLOCKS.includes(block.type)) {
+            blocks[index] = "hidden";
+            return ok(activity);
+          }
+          return bad(`unexpected-block:${block.type.slice(0, 40)}`);
+        }
+        case "content_block_delta": {
+          const index = indexOf(raw.index);
+          const delta = raw.delta;
+          const kind = index === null ? undefined : blocks[index];
+          if (kind === undefined || !isRecord(delta) || typeof delta.type !== "string") return bad("malformed-block-delta");
+          if (kind === "text" && delta.type === "text_delta") {
+            if (typeof delta.text !== "string") return bad("malformed-block-delta");
+            if (delta.text === "") return ok(activity);
+            parts.push(delta.text);
+            return ok([{ type: "text", text: delta.text }]);
+          }
+          // Citations on text are not shown in this milestone; reasoning deltas are never shown.
+          if (kind === "text" && delta.type === "citations_delta") return ok(activity);
+          if (kind === "hidden" && (delta.type === "thinking_delta" || delta.type === "signature_delta")) return ok(activity);
+          return bad(`unexpected-delta:${delta.type.slice(0, 40)}`);
+        }
+        case "content_block_stop":
+          return indexOf(raw.index) === null ? bad("malformed-block-stop") : ok(activity);
+        case "message_delta": {
+          const delta = raw.delta;
+          if (isRecord(delta) && typeof delta.stop_reason === "string") stopReason = STOP_REASONS[delta.stop_reason] ?? "other";
+          readUsage(raw.usage);
+          return ok(activity);
+        }
+        case "message_stop": {
+          finished = true;
+          return ok([{ type: "final", output: { model: expectedModel, text: parts.join(""), stopReason, usage, providerRequestId: providerRequestId !== null && providerRequestId.length <= 200 ? providerRequestId : null } satisfies ProviderOutput }]);
+        }
+        case "message_start":
+          return bad("repeated-message-start");
+        default:
+          // ping, and event types added after this code was written.
+          return ok(activity);
+      }
     },
   };
 }

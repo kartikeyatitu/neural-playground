@@ -24,11 +24,36 @@ export interface ProviderCall {
   readonly timeoutMs: number;
 }
 
+export interface ProviderStreamCall extends ProviderCall {
+  /**
+   * The longest gap allowed between two provider events. The service enforces it; adapters also give
+   * it to their client as a backstop.
+   */
+  readonly idleTimeoutMs: number;
+}
+
+/**
+ * What a streaming adapter yields. The events are provider-neutral and still untrusted (the service
+ * validates each one):
+ * - `{ type: "text", text }`: the next piece of answer text, in order;
+ * - `{ type: "activity" }`: the provider is still working but sent no answer text (reasoning, a
+ *   keep-alive, a block boundary). It only resets the idle timer;
+ * - `{ type: "final", output }`: the end of the answer, with `output` in the same shape `generate`
+ *   resolves with. Its text must equal the text events joined.
+ */
+export type ProviderStreamEvent = { readonly type: "text"; readonly text: string } | { readonly type: "activity" } | { readonly type: "final"; readonly output: unknown };
+
 export interface LlmProvider {
   /** For logs only; never shown to users as a model name. */
   readonly id: string;
   /** Non-streaming generation. Resolves with raw output for the service to validate. */
   generate(call: ProviderCall): Promise<unknown>;
+  /**
+   * Streaming generation: provider events in order (see ProviderStreamEvent), typed `unknown`
+   * because they are untrusted. The iteration must stop when `call.signal` aborts, and calling the
+   * iterator's `return()` must release the provider connection.
+   */
+  stream(call: ProviderStreamCall): AsyncIterable<unknown>;
 }
 
 /**

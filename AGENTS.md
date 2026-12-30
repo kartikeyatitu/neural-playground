@@ -43,6 +43,13 @@ The design is in `docs/model-integration-architecture.md`.
   lazily from configuration (`resolveProvider`), with `maxRetries: 0`, a fixed base URL, logging off, no
   OpenTelemetry and `guardRequests` on every outgoing request (exact endpoint, only our Bearer key, no beta
   headers, `redirect: "error"`); `ANTHROPIC_CUSTOM_HEADERS` is refused. Secrets are never `NEXT_PUBLIC_`, logged or returned.
+- Streaming (M5, `docs/phase-02-m5-streaming-report.md`) runs through the same `POST /api/llm/generate` pipeline
+  (never a second guard path), only when `LLM_STREAMING_ENABLED=true` and the model supports it. Errors before the
+  provider's first event are HTTP errors; after `start`, exactly one terminal `done` or `error` event. The SSE body is
+  a pull-based `ReadableStream`; `executeStream` owns deadline, idle timeout and cancellation, and the lease is released
+  only when the provider settles. Provider events never reach the client; thinking is never forwarded; `done` text
+  must equal the streamed text; usage comes only from the provider's final report. The client uses `fetch` (never
+  `EventSource`), a streaming `TextDecoder`, the pure parser in `lib/llm/sse.ts`, and keeps partial text labelled.
 - The Studio offers only what the server allows: `GET /api/llm/session` publishes `ExecutionLimits` (never
   secrets or throttling) while execution is available, and the Studio fits its draft to them visibly. These
   limits are for the UI only; the server checks every request against its full policy.

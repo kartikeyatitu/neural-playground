@@ -60,7 +60,8 @@ provider's actual token usage and the measured duration
 `LLM_PROVIDER=anthropic` and a server-only `ANTHROPIC_API_KEY` are all set, never on preview deployments.
 Execution is disabled in every deployment. It was activated once for the M4B controlled experiment on 2026-12-28 and then switched off again. Activation follows
 `docs/phase-02-m4b-activation-report.md`; while execution is available, the Studio offers only the models,
-effort levels and output cap the server publishes. Settings are documented in
+effort levels and output cap the server publishes. Streaming (M5, `docs/phase-02-m5-streaming-report.md`) adds
+Server-Sent Events from the same endpoint when `LLM_STREAMING_ENABLED=true`; it is off by default. Settings are documented in
 `.env.example` (placeholders only).
 
 No model is called: the builders construct prompts and message lists deterministically in the browser, and

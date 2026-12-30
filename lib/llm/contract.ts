@@ -58,8 +58,12 @@ export interface LlmUsage {
 /** Durations measured on the server around the provider call; `null` when not measured. */
 export interface LlmServerTiming {
   readonly totalMs: number | null;
-  /** Streaming only: time to the first text delta. */
-  readonly timeToFirstTokenMs: number | null;
+  /**
+   * Streaming only: from the start of the provider call to the first non-empty text delta the server
+   * received. It is the first *visible text*, not the first token: thinking tokens and any text the
+   * provider batches into one delta come before it, and the provider does not report token timing.
+   */
+  readonly timeToFirstTextMs: number | null;
 }
 
 export interface LlmResponse {
@@ -110,9 +114,26 @@ export interface LlmError {
   readonly requestId?: string;
 }
 
-/** Events of the streaming protocol (implemented in a later milestone). */
+// #endregion
+
+// #region llm-contract-stream
+/**
+ * Events of the streaming protocol (M5), sent as Server-Sent Events by POST /api/llm/generate when a
+ * request asks for `stream: true`. Provider-neutral: no provider event ever reaches the client.
+ *
+ * Order: exactly one `start`; then zero or more `delta`; then exactly one terminal event, `done` or
+ * `error`; then the stream closes. Nothing follows a terminal event. A stream that closes without
+ * one was interrupted (for example by the network), and a client must treat it as failed.
+ *
+ * - `start`: the server accepted the request and the provider has begun answering. Errors before
+ *   this point (authentication, validation, limits, provider refusals) are ordinary HTTP errors.
+ * - `delta`: the next piece of answer text, in order. Hidden reasoning is never sent.
+ * - `done`: the complete normalized response. Its `text` is exactly the concatenated deltas, and its
+ *   usage is the provider's final report.
+ * - `error`: the stream failed after it started. Text already sent stays a partial answer.
+ */
 export type LlmStreamEvent =
-  | { readonly type: "start"; readonly model: string }
+  | { readonly type: "start"; readonly model: string; readonly requestId: string }
   | { readonly type: "delta"; readonly text: string }
   | { readonly type: "done"; readonly response: LlmResponse }
   | { readonly type: "error"; readonly error: LlmError };

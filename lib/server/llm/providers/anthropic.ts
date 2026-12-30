@@ -14,13 +14,19 @@ import "server-only";
  * credentials are not exactly ours (PR #19 review).
  */
 import Anthropic, { type ClientOptions } from "@anthropic-ai/sdk";
-import { ProviderError, type LlmProvider, type ProviderCall, type ProviderFailure } from "../provider";
-import { fromAnthropicMessage, toAnthropicRequest } from "./anthropic-mapping";
+import { createSseParser, type SseMessage } from "../../../llm/sse";
+import { ProviderError, type LlmProvider, type ProviderCall, type ProviderFailure, type ProviderStreamEvent } from "../provider";
+import { createAnthropicStreamMapper, fromAnthropicMessage, toAnthropicRequest, toAnthropicStreamRequest } from "./anthropic-mapping";
 
 // #region anthropic-client
-/** The one SDK method the adapter uses, as an interface so tests can inject a network-free double. */
+/** The SDK calls the adapter uses, as an interface so tests can inject a network-free double. */
 export interface MessagesApi {
   create(params: Anthropic.MessageCreateParamsNonStreaming, options: { readonly signal: AbortSignal; readonly timeout: number; readonly maxRetries: number }): PromiseLike<unknown>;
+  /**
+   * A streaming Messages API call. Resolves once the response headers have arrived, with every raw
+   * stream event (JSON objects, `ping` and `error` events included) and the provider's request id.
+   */
+  stream(params: Anthropic.MessageCreateParamsStreaming, options: { readonly signal: AbortSignal; readonly timeout: number; readonly maxRetries: number }): Promise<{ readonly events: AsyncIterable<unknown>; readonly requestId: string | null }>;
 }
 
 /** Fixed: an ANTHROPIC_BASE_URL in the environment must not be able to send the key elsewhere. */
@@ -78,7 +84,18 @@ export function createAnthropicMessagesApi(apiKey: string, options: { readonly f
     // Every request passes the guard; tests inject a fake fetch behind it.
     fetch: guardRequests(apiKey, options.fetch ?? ((input, init) => fetch(input, init))),
   });
-  return { create: (params, requestOptions) => client.messages.create(params, requestOptions) };
+  return {
+    create: (params, requestOptions) => client.messages.create(params, requestOptions),
+    // Same client, so the same fixed base URL, no retries, no logging and the request guard. The body
+    // is read with our own SSE parser instead of the SDK's Stream, which drops `ping` events: pings are
+    // the only sign of life during a long thinking phase, and the idle timeout must see them (PR #24
+    // review). HTTP errors still arrive as typed SDK errors, thrown before the body is read.
+    async stream(params, requestOptions) {
+      const response = await client.messages.create(params, requestOptions).asResponse();
+      const requestId = response.headers.get("request-id");
+      return { events: readMessageEvents(response, requestOptions.signal), requestId: requestId !== null && requestId.length <= 200 ? requestId : null };
+    },
+  };
 }
 // #endregion
 
@@ -87,11 +104,12 @@ export function createAnthropicMessagesApi(apiKey: string, options: { readonly f
  * Defence in depth: the pipeline has already validated the request against the registry and the
  * policy, so these never fail in practice. If they ever do, nothing is sent.
  */
-function checkCall(call: ProviderCall): string | null {
+function checkCall(call: ProviderCall, mode: "generate" | "stream"): string | null {
   const { request, model, effort } = call;
   if (model.provider !== "anthropic") return "not an Anthropic model";
   if (request.model !== model.id) return "request and registry model differ";
-  if (request.stream) return "streaming is not supported by this adapter";
+  if (mode === "generate" && request.stream) return "a streaming request sent to generate()";
+  if (mode === "stream" && (!request.stream || !model.streaming)) return "a non-streaming request sent to stream()";
   if (request.settings.maxOutputTokens > model.maxOutputTokens) return "output cap above the model maximum";
   if (effort !== undefined && !model.effort?.levels.includes(effort)) return "effort not supported by the model";
   const { temperature, topP, topK } = request.settings;
@@ -99,11 +117,109 @@ function checkCall(call: ProviderCall): string | null {
   return null;
 }
 
+/**
+ * The raw Messages API events of a streamed response, in order, each one parsed JSON (untrusted):
+ * bytes → streaming TextDecoder → SSE messages → JSON. Pings are kept. A broken connection or
+ * malformed frame becomes a ProviderError, and the body is released if iteration stops early.
+ */
+async function* readMessageEvents(response: Response, signal: AbortSignal): AsyncGenerator<unknown, void, undefined> {
+  if (response.body === null) throw new ProviderError("invalid-response", "The Messages API stream had no body.");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  const parser = createSseParser();
+  let ended = false;
+  try {
+    while (!ended) {
+      let chunk: ReadableStreamReadResult<Uint8Array>;
+      try {
+        chunk = await reader.read();
+      } catch (error) {
+        throw signal.aborted ? new ProviderError("cancelled", "Anthropic call aborted.", { cause: error }) : new ProviderError("unavailable", "The stream from Anthropic broke off.", { cause: error });
+      }
+      ended = chunk.done;
+      let messages: SseMessage[];
+      try {
+        messages = parser.push(chunk.done ? decoder.decode() : decoder.decode(chunk.value, { stream: true }));
+      } catch (error) {
+        throw new ProviderError("invalid-response", "The Messages API stream had an oversized event.", { cause: error });
+      }
+      for (const message of messages) {
+        let value: unknown;
+        try {
+          value = JSON.parse(message.data);
+        } catch (error) {
+          throw new ProviderError("invalid-response", "The Messages API stream had an event that is not JSON.", { cause: error });
+        }
+        yield value;
+      }
+    }
+  } finally {
+    if (!ended) await reader.cancel().catch(() => undefined);
+  }
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** An `error` event inside a stream (e.g. overloaded_error), classified by its type like an HTTP error. */
+function streamErrorEvent(value: unknown, requestId: string | null): ProviderError | null {
+  if (!isRecord(value) || value.type !== "error") return null;
+  const error = isRecord(value.error) ? value.error : {};
+  const type = typeof error.type === "string" ? error.type : null;
+  const code = isRecord(error.details) && typeof error.details.error_code === "string" ? error.details.error_code : null;
+  const kind: ProviderFailure = code?.endsWith("spend_limit_reached") ? "account" : byStatus(statusOfType(type));
+  return new ProviderError(kind, `Anthropic stream error (${(type ?? "unknown").slice(0, 40)}).`, requestId === null ? {} : { providerRequestId: requestId });
+}
+
+/** A classified error that keeps the provider request id when the SDK error itself had none. */
+function classified(error: unknown, requestId: string | null): unknown {
+  const e = classifyAnthropicError(error);
+  if (!(e instanceof ProviderError) || e.providerRequestId !== undefined || requestId === null) return e;
+  return new ProviderError(e.kind, e.message, { cause: e.cause, providerRequestId: requestId, ...(e.retryAfterMs === undefined ? {} : { retryAfterMs: e.retryAfterMs }) });
+}
+
 export function createAnthropicProvider(api: MessagesApi): LlmProvider {
   return {
     id: "anthropic",
+    /**
+     * One streaming call. Raw events go through the stream mapper one by one; an `error` event ends the
+     * stream with a classified ProviderError. The iteration stops at `message_stop`, and the event
+     * iterator is always closed (`return()`) in `finally`, which releases the response body if it is
+     * still open, for example when the client went away.
+     */
+    async *stream(call): AsyncGenerator<ProviderStreamEvent, void, undefined> {
+      const problem = checkCall(call, "stream");
+      if (problem !== null) throw new ProviderError("rejected", `Refused before sending: ${problem}.`);
+      let opened: { readonly events: AsyncIterable<unknown>; readonly requestId: string | null };
+      try {
+        // The idle timeout is enforced by the service, which now sees every event, pings included.
+        opened = await api.stream(toAnthropicStreamRequest(call), { signal: call.signal, timeout: Math.max(1, Math.floor(call.timeoutMs)), maxRetries: 0 });
+      } catch (error) {
+        throw classifyAnthropicError(error);
+      }
+      const mapper = createAnthropicStreamMapper(call.model.id, opened.requestId);
+      const iterator = opened.events[Symbol.asyncIterator]();
+      const id = opened.requestId === null ? {} : { providerRequestId: opened.requestId };
+      try {
+        while (!mapper.finished()) {
+          let step: IteratorResult<unknown>;
+          try {
+            step = await iterator.next();
+          } catch (error) {
+            throw classified(error, opened.requestId);
+          }
+          if (step.done === true) throw new ProviderError("invalid-response", "The Messages API stream ended before message_stop.", id);
+          const failure = streamErrorEvent(step.value, opened.requestId);
+          if (failure) throw failure;
+          const mapped = mapper.push(step.value);
+          if (!mapped.ok) throw new ProviderError("invalid-response", `Invalid Messages API stream: ${mapped.problem}.`, id);
+          yield* mapped.events;
+        }
+      } finally {
+        await iterator.return?.();
+      }
+    },
     async generate(call) {
-      const problem = checkCall(call);
+      const problem = checkCall(call, "generate");
       if (problem !== null) throw new ProviderError("rejected", `Refused before sending: ${problem}.`);
       let raw: unknown;
       try {
@@ -132,6 +248,30 @@ function retryAfterMs(headers: Headers | undefined): number | undefined {
   return Math.min(MAX_RETRY_AFTER_MS, Math.max(1_000, Number(raw) * 1_000));
 }
 
+/** The HTTP status the docs give for each error type, for errors that arrive inside a stream. */
+function statusOfType(type: string | null | undefined): number {
+  switch (type) {
+    case "invalid_request_error":
+      return 400;
+    case "authentication_error":
+      return 401;
+    case "billing_error":
+      return 402;
+    case "permission_error":
+      return 403;
+    case "not_found_error":
+      return 404;
+    case "rate_limit_error":
+      return 429;
+    case "timeout_error":
+      return 504;
+    case "overloaded_error":
+      return 529;
+    default:
+      return 500;
+  }
+}
+
 /** A failure category per HTTP status, for statuses with no more specific meaning below. */
 function byStatus(status: number): ProviderFailure {
   if (status === 401 || status === 403) return "auth";
@@ -158,7 +298,8 @@ export function classifyAnthropicError(error: unknown): unknown {
   if (error instanceof Anthropic.APIConnectionTimeoutError) return new ProviderError("timeout", "Anthropic call timed out.", { cause: error });
   if (error instanceof Anthropic.APIConnectionError) return new ProviderError("unavailable", "Could not reach Anthropic.", { cause: error });
   if (error instanceof Anthropic.APIError) {
-    const status = typeof error.status === "number" ? error.status : 0;
+    // An error event inside a stream has no HTTP status of its own, only the error type.
+    const status = typeof error.status === "number" ? error.status : statusOfType(error.type);
     const id = typeof error.requestID === "string" ? { providerRequestId: error.requestID } : {};
     // Spend limits: a tier cap answers 429 with this code; a limit the organization or workspace sets
     // answers 400. Both are account problems that retrying does not fix.

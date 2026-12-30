@@ -83,14 +83,14 @@ describe("Prompt Studio reducer", () => {
 
 describe("Prompt Studio runs", () => {
   const signedIn = () => apply(start(), { type: "execution", status: available(true) });
-  const response = { model: "claude-haiku-5-5", text: "SELECT 1;", stopReason: "end" as const, usage: { inputTokens: 31, outputTokens: 18, cacheReadInputTokens: null, cacheWriteInputTokens: null }, timing: { totalMs: 840, timeToFirstTokenMs: null }, providerRequestId: "req_1" };
+  const response = { model: "claude-haiku-5-5", text: "SELECT 1;", stopReason: "end" as const, usage: { inputTokens: 31, outputTokens: 18, cacheReadInputTokens: null, cacheWriteInputTokens: null }, timing: { totalMs: 840, timeToFirstTextMs: null }, providerRequestId: "req_1" };
 
   it("blocks a valid request when execution is unavailable, and produces no response", () => {
     const s = apply(start(), { type: "run", policy: DEFAULT_POLICY });
     expect(s.lastRun?.outcome).toEqual({ kind: "blocked", reason: "Model execution is not available yet." });
     expect(s.lastRun?.sent).toBe(false);
     expect(s.announcement).toBe("Not sent. Model execution is not available yet.");
-    expect(Object.keys(s.lastRun ?? {}).sort()).toEqual(["id", "outcome", "requestJson", "sent"]);
+    expect(Object.keys(s.lastRun ?? {}).sort()).toEqual(["id", "outcome", "requestJson", "sent", "stream"]);
   });
 
   it("sends only when the server says execution is available and the browser is signed in", () => {
@@ -202,7 +202,7 @@ describe("Prompt Studio view", () => {
 // #endregion
 
 describe("Prompt Studio and the server's published limits", () => {
-  const response = { model: "claude-haiku-5-5", text: "SELECT 1;", stopReason: "end" as const, usage: { inputTokens: 31, outputTokens: 18, cacheReadInputTokens: null, cacheWriteInputTokens: null }, timing: { totalMs: 840, timeToFirstTokenMs: null }, providerRequestId: "req_1" };
+  const response = { model: "claude-haiku-5-5", text: "SELECT 1;", stopReason: "end" as const, usage: { inputTokens: 31, outputTokens: 18, cacheReadInputTokens: null, cacheWriteInputTokens: null }, timing: { totalMs: 840, timeToFirstTextMs: null }, providerRequestId: "req_1" };
 
   it("uses the server's limits as its policy once published, and the default policy until then", () => {
     expect(studioPolicy(start().execution)).toBe(DEFAULT_POLICY);
@@ -266,5 +266,77 @@ describe("Prompt Studio and the server's published limits", () => {
     const s = apply(start(), { type: "execution", status: available(true, M4B_LIMITS) }, { type: "edit", id: "m1", content: "x" }, { type: "reset" });
     expect(s).toMatchObject({ model: "claude-haiku-5-5", effort: "low", maxOutputTokens: "512", messages: [{ id: "m1", role: "user", content: STUDIO_EXAMPLE.user }] });
     expect(s.announcement).toBe("Example request restored. Adjusted to this server's limits: effort low, maximum output 512 tokens.");
+  });
+});
+
+describe("Prompt Studio streaming runs", () => {
+  const STREAM_LIMITS: ExecutionLimits = { ...DEFAULT_LIMITS, streaming: true };
+  const response = { model: "claude-haiku-5-5", text: "SELECT 1;", stopReason: "end" as const, usage: { inputTokens: 31, outputTokens: 18, cacheReadInputTokens: null, cacheWriteInputTokens: null }, timing: { totalMs: 840, timeToFirstTextMs: 210 }, providerRequestId: "req_1" };
+  const streaming = () => apply(start(), { type: "execution", status: available(true, STREAM_LIMITS) }, { type: "stream", on: true });
+  const policyOf = (s: StudioState) => studioPolicy(s.execution);
+  const sending = () => {
+    const s = streaming();
+    return apply(s, { type: "run", policy: policyOf(s) });
+  };
+
+  it("offers the streaming control only where the server allows it, and sends stream: true only then", () => {
+    expect(deriveStudioView(start(), DEFAULT_POLICY).streamControl).toEqual({ available: false, reason: "Model execution is unavailable here." });
+    const noStreaming = apply(start(), { type: "execution", status: available(true) });
+    expect(deriveStudioView(noStreaming, policyOf(noStreaming)).streamControl).toEqual({ available: false, reason: "This server has not enabled streaming." });
+    const s = streaming();
+    expect(deriveStudioView(s, policyOf(s)).streamControl).toEqual({ available: true, reason: "" });
+    expect(buildStudioRequest(s).stream).toBe(true);
+    expect(buildStudioRequest(apply(s, { type: "stream", on: false })).stream).toBe(false);
+  });
+
+  it("turns streaming off, visibly, when the server stops allowing it", () => {
+    const off = apply(streaming(), { type: "execution", status: available(true, DEFAULT_LIMITS) });
+    expect(off.stream).toBe(false);
+    expect(off.settingsNotice).toBe("Adjusted to this server's limits: streaming off.");
+  });
+
+  it("is Waiting until the first text, then Generating, and appends text only to its own run", () => {
+    const s = sending();
+    expect(s.lastRun).toMatchObject({ sent: true, stream: { text: "", firstTextMs: null } });
+    expect(deriveStudioView(s, policyOf(s))).toMatchObject({ status: "waiting", running: true });
+    expect(apply(s, { type: "delta", runId: 99, text: "stale", atMs: 5 })).toBe(s);
+    const first = apply(s, { type: "delta", runId: 1, text: "SELECT ", atMs: 230 });
+    expect(first.announcement).toBe("Generating. Text is arriving.");
+    const more = apply(first, { type: "delta", runId: 1, text: "1;", atMs: 260 });
+    expect(more.lastRun?.stream).toEqual({ text: "SELECT 1;", firstTextMs: 230 });
+    expect(deriveStudioView(more, policyOf(more))).toMatchObject({ status: "generating", streamed: { text: "SELECT 1;", partial: false, firstTextMs: 230 } });
+  });
+
+  it("keeps partial text after a cancellation or interruption, and marks it as partial", () => {
+    const withText = apply(sending(), { type: "delta", runId: 1, text: "SELECT", atMs: 230 });
+    for (const outcome of [{ kind: "cancelled" }, { kind: "interrupted", message: "The stream ended before the response was complete." }, { kind: "timed-out", message: "Too slow." }] as const) {
+      const ended = apply(withText, { type: "remote", runId: 1, outcome });
+      expect(deriveStudioView(ended, policyOf(ended)).streamed, outcome.kind).toEqual({ text: "SELECT", partial: true, firstTextMs: 230 });
+      // Deltas that arrive late, after the run ended, are dropped.
+      expect(apply(ended, { type: "delta", runId: 1, text: " more", atMs: 900 })).toBe(ended);
+    }
+    const done = apply(withText, { type: "delta", runId: 1, text: " 1;", atMs: 260 }, { type: "remote", runId: 1, outcome: { kind: "completed", response, clientMs: 950 } });
+    expect(deriveStudioView(done, policyOf(done)).streamed?.partial).toBe(false);
+    // Nothing arrived before the end: not partial, just no text.
+    const empty = apply(sending(), { type: "remote", runId: 1, outcome: { kind: "cancelled" } });
+    expect(deriveStudioView(empty, policyOf(empty)).streamed?.partial).toBe(false);
+  });
+
+  it("keeps the submitted request fixed while the draft is edited during streaming, and ignores a second Run", () => {
+    const s = apply(sending(), { type: "delta", runId: 1, text: "SELECT", atMs: 230 });
+    const submitted = s.lastRun?.requestJson;
+    expect(submitted).toContain('"stream": true');
+    const edited = apply(s, { type: "edit", id: "m1", content: "Something else" }, { type: "stream", on: false });
+    expect(edited.lastRun).toEqual(s.lastRun);
+    expect(apply(edited, { type: "run", policy: policyOf(edited) })).toBe(edited);
+    expect(deriveStudioView(edited, policyOf(edited))).toMatchObject({ submittedJson: submitted });
+  });
+
+  it("does not create a stream record for non-streaming runs", () => {
+    const s = apply(start(), { type: "execution", status: available(true, STREAM_LIMITS) });
+    const run = apply(s, { type: "run", policy: policyOf(s) });
+    expect(run.lastRun?.stream).toBeNull();
+    expect(deriveStudioView(run, policyOf(run))).toMatchObject({ status: "generating", streamed: null });
+    expect(apply(run, { type: "delta", runId: 1, text: "x", atMs: 1 })).toBe(run);
   });
 });

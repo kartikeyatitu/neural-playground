@@ -33,6 +33,7 @@ function fakeApi(answer: (n: number) => unknown | Promise<unknown>) {
       if (result instanceof Error) throw result;
       return result;
     },
+    stream: () => Promise.reject(new Error("not a streaming test")),
   };
   return { api, sent };
 }

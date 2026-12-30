@@ -489,6 +489,7 @@ scripts/check-figure-layout.mjs  overlap, containment, wrapping and SVG-text aud
   - M3, the secure execution backend (`lib/server/`, `app/api/llm/*`), merged as PR #17 and live, with no provider wired in, so execution is unavailable.
   - M4A, the Anthropic adapter on `@anthropic-ai/sdk` with the M3 review corrections and the Studio's execution states, merged as PR #19 and live; execution stays disabled in every deployment until M4B is approved.
   - M4B pre-activation corrections, merged as PR #21 (`f9707dc`) and live: outbound requests refuse redirects, and the Studio follows the limits the server publishes (`LLM_ALLOWED_EFFORT` added). 2,297 tests in 129 files. M4B then activated real execution once on 2026-12-28. The first controlled run on Claude Haiku 5.5 returned `SELECT id, name FROM employees WHERE department = 'Engineering';` with 85 input and 27 output tokens (provider-reported), 605 ms on the server and 988 ms in the browser. The owner reports two intentional requests in total. Production then returned to disabled. See `docs/phase-02-m4b-activation-report.md`.
+  - M5, streaming over Server-Sent Events (protocol, pure SSE parser, `executeStream`, Anthropic `stream()`, Studio streaming states), merged in PR #24 with streaming off by default (`LLM_STREAMING_ENABLED` unset); no live streaming call made. 2,374 tests in 134 files; 53/53 browser checks. See `docs/phase-02-m5-streaming-report.md`.
   - See `docs/model-integration-architecture.md` (§11–§13), `docs/phase-02-m3-secure-backend-report.md` and `docs/phase-02-m4-anthropic-integration-report.md`.
   - 1,972 tests in 104 files; typecheck, lint, `git diff --check`, snippets and build exit 0 (44 static pages; the three new routes static).
   - 35 routes × 3 widths without overflow or console errors; all internal links 200; unknown and upcoming URLs 404; layout checker clean on the new pages and every explorer tab.
@@ -549,6 +550,7 @@ V1 is complete. These enhancements are deliberately left for a later V1.1; none 
 | Coding | A sandboxed environment where learners write and run their own code (needs a product decision and likely a dependency). |
 | Accessibility | A manual screen-reader and keyboard audit of every explorer; automated focus-visible checks; contrast review of figure colours. |
 | Routing | The generic `[moduleId]` route now serves no module; decide whether to keep it for future modules. |
+| Header brand (mobile) | Since PR #22 (`components/layout/Brand.tsx`: `tracking-wide` at every width, one `gap-3`), the header name truncates to "NEURAL PLAYGROU…" at 390 px. Seen in the M5 browser QA screenshots; left as is, separate from M5. Fix options: keep `tracking-wide` from `sm:` up, or allow a smaller size or no tracking below `sm`. |
 
 | Bundles | Re-measure the tab-prefetch overlap after Next.js upgrades (method in `docs/phase-02-milestone-01-report.md`); adopt a supported client-chunking option if one appears. |
 

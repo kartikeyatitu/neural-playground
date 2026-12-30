@@ -87,7 +87,7 @@ describe("/api/llm/session", () => {
 describe("/api/llm/session published limits", () => {
   it("publishes the effective request limits, the same before and after sign-in, and nothing secret", async () => {
     const h = handlers({ LLM_ALLOWED_MODELS: "claude-haiku-5-5", LLM_ALLOWED_EFFORT: "low", LLM_MAX_OUTPUT_TOKENS: "512", LLM_REQUESTS_PER_MINUTE: "5", LLM_BURST: "2" });
-    const limits = { allowedModels: ["claude-haiku-5-5"], defaultModel: "claude-haiku-5-5", allowedEffort: ["low"], maxOutputTokens: 512, maxMessages: 20, maxInputCharacters: 20_000, maxMessageCharacters: 10_000 };
+    const limits = { allowedModels: ["claude-haiku-5-5"], defaultModel: "claude-haiku-5-5", allowedEffort: ["low"], maxOutputTokens: 512, maxMessages: 20, maxInputCharacters: 20_000, maxMessageCharacters: 10_000, streaming: false };
     const anonymous = await (await h.GET(new Request(URL_))).text();
     expect(JSON.parse(anonymous)).toEqual({ executionAvailable: true, signedIn: false, limits });
     const token = cookieOf(await h.POST(signIn(CODE))).split(";")[0] ?? "";

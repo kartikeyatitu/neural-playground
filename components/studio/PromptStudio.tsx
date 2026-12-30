@@ -4,7 +4,8 @@ import { useEffect, useId, useReducer, useRef, useState } from "react";
 import { LiveRegion } from "@/components/experiments/prompting-techniques/ui";
 import { DEFAULT_POLICY } from "@/lib/llm/policy";
 import { deriveStudioView, initialStudioState, planRun, studioPolicy, studioReducer } from "@/lib/studio/studio-state";
-import { fetchExecutionStatus, sendGenerate, signIn, type Fetch } from "@/lib/studio/transport";
+import { createTextBatcher, sendGenerateStream } from "@/lib/studio/stream";
+import { fetchExecutionStatus, sendGenerate, signIn, type Fetch, type RemoteOutcome } from "@/lib/studio/transport";
 import { MessageEditor } from "./MessageEditor";
 import { ModelSettings } from "./ModelSettings";
 import { RequestInspector } from "./RequestInspector";
@@ -12,6 +13,11 @@ import { ResponsePanel } from "./ResponsePanel";
 import { secondaryButtonClass, tabPanelProps, Tabs, type TabItem } from "./ui";
 
 const browserFetch: Fetch = (input, init) => fetch(input, init);
+/** One React update per animation frame at most, however fast deltas arrive. */
+const nextFrame = (run: () => void) => {
+  const handle = requestAnimationFrame(run);
+  return () => cancelAnimationFrame(handle);
+};
 
 type MobileTab = "messages" | "output" | "settings";
 const MOBILE_TABS: readonly TabItem<MobileTab>[] = [
@@ -79,8 +85,25 @@ export function PromptStudio() {
       const controller = new AbortController();
       inFlight.current = controller;
       // plan.body is the snapshot the run recorded: later edits to the draft cannot change what is sent.
-      void sendGenerate(plan.body, browserFetch, controller.signal, () => performance.now())
+      let request: Promise<RemoteOutcome>;
+      let flush: () => void = () => undefined;
+      if (plan.body.stream === true) {
+        let firstAt: number | null = null;
+        const batcher = createTextBatcher((text) => dispatch({ type: "delta", runId, text, atMs: firstAt ?? 0 }), nextFrame);
+        flush = batcher.flush;
+        request = sendGenerateStream(plan.body, browserFetch, controller.signal, () => performance.now(), {
+          onText: (text, atMs) => {
+            firstAt ??= atMs;
+            batcher.push(text);
+          },
+        });
+      } else {
+        request = sendGenerate(plan.body, browserFetch, controller.signal, () => performance.now());
+      }
+      void request
         .then((outcome) => {
+          // Every delta reaches the run before its outcome does.
+          flush();
           dispatch({ type: "remote", runId, outcome });
           // A rejection or an unavailable server may mean the server's policy changed (a redeploy):
           // ask again, so the settings offered match it. The run keeps what it sent.
@@ -120,7 +143,7 @@ export function PromptStudio() {
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-[minmax(0,1.85fr)_minmax(0,1.8fr)_minmax(15rem,1fr)]">
         <div {...tabPanelProps(idPrefix, "messages")} className={`flex min-w-0 flex-col [&>section]:flex-1 ${onMobile("messages")}`}>
-          <MessageEditor state={state} errors={view.errors} dispatch={dispatch} onRun={run} onCancel={cancel} running={view.status === "generating"} onReset={() => dispatch({ type: "reset" })} headingId={`${idPrefix}-messages-heading`} />
+          <MessageEditor state={state} errors={view.errors} dispatch={dispatch} onRun={run} onCancel={cancel} running={view.running} onReset={() => dispatch({ type: "reset" })} headingId={`${idPrefix}-messages-heading`} />
         </div>
         <div {...tabPanelProps(idPrefix, "output")} className={`flex min-w-0 flex-col [&>section]:flex-1 ${onMobile("output")}`}>
           <ResponsePanel state={state} view={view} headingId={`${idPrefix}-response-heading`} onSignIn={onSignIn} onCancel={cancel} />

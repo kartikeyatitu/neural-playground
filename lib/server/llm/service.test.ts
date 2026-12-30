@@ -22,7 +22,7 @@ describe("LLM service", () => {
     const { provider, execution } = run({ kind: "success", delayMs: 120 });
     await vi.advanceTimersByTimeAsync(120);
     const result = await execution.result;
-    expect(result).toMatchObject({ ok: true, response: { model: "test-provider", stopReason: "end", timing: { totalMs: 120, timeToFirstTokenMs: null }, usage: { inputTokens: null } } });
+    expect(result).toMatchObject({ ok: true, response: { model: "test-provider", stopReason: "end", timing: { totalMs: 120, timeToFirstTextMs: null }, usage: { inputTokens: null } } });
     if (result.ok) expect(result.response.text.startsWith(TEST_OUTPUT_PREFIX)).toBe(true);
     expect(provider.calls[0]?.effort).toBe("medium");
   });
@@ -103,6 +103,9 @@ describe("LLM service", () => {
 describe("provider failure categories", () => {
   const failing = (error: unknown): LlmProvider => ({
     id: "failing",
+    stream: () => {
+      throw error;
+    },
     generate: async () => {
       throw error;
     },

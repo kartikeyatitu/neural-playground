@@ -121,16 +121,19 @@ export interface ExecutionLimits {
   readonly maxMessages: number;
   readonly maxInputCharacters: number;
   readonly maxMessageCharacters: number;
+  /** Whether a request may ask for `stream: true` (the server's LLM_STREAMING_ENABLED). */
+  readonly streaming: boolean;
 }
 
 export function executionLimits(policy: RequestPolicy): ExecutionLimits {
-  const { allowedModels, defaultModel, allowedEffort, maxOutputTokens, maxMessages, maxInputCharacters, maxMessageCharacters } = policy;
-  return { allowedModels, defaultModel, allowedEffort, maxOutputTokens, maxMessages, maxInputCharacters, maxMessageCharacters };
+  const { allowedModels, defaultModel, allowedEffort, maxOutputTokens, maxMessages, maxInputCharacters, maxMessageCharacters, streamingEnabled } = policy;
+  return { allowedModels, defaultModel, allowedEffort, maxOutputTokens, maxMessages, maxInputCharacters, maxMessageCharacters, streaming: streamingEnabled };
 }
 
 /** A policy that applies published limits on top of a base (the base supplies the throttling fields). */
 export function policyWithLimits(base: RequestPolicy, limits: ExecutionLimits): RequestPolicy {
-  return { ...base, ...executionLimits({ ...base, ...limits }) };
+  const { allowedModels, defaultModel, allowedEffort, maxOutputTokens, maxMessages, maxInputCharacters, maxMessageCharacters, streaming } = limits;
+  return { ...base, allowedModels, defaultModel, allowedEffort, maxOutputTokens, maxMessages, maxInputCharacters, maxMessageCharacters, streamingEnabled: streaming };
 }
 // #endregion
 
@@ -204,7 +207,8 @@ export function checkLimits(request: LlmRequest, policy: RequestPolicy, registry
     const source = request.settings.effort === undefined ? `${model?.displayName ?? "This model"}'s default effort "${effort}"` : `Effort "${effort}"`;
     errors.push({ path: "settings.effort", message: `${source} is not allowed here; choose ${policy.allowedEffort.join(", ")}.` });
   }
-  if (request.stream && !policy.streamingEnabled) errors.push({ path: "stream", message: "Streaming is not enabled yet." });
+  if (request.stream && !policy.streamingEnabled) errors.push({ path: "stream", message: "Streaming is not enabled on this server." });
+  else if (request.stream && model && !model.streaming) errors.push({ path: "stream", message: `${model.displayName} does not support streaming.` });
   return errors;
 }
 // #endregion

@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_POLICY } from "../../llm/policy";
+import { DEFAULT_POLICY, executionLimits } from "../../llm/policy";
 import { parseServerConfig, type Env } from "./env";
 
 const TEST_CODE = "test-access-code-0123456789abcdef";
@@ -122,5 +122,31 @@ describe("effort allowlist (LLM_ALLOWED_EFFORT)", () => {
     if (!r.enabled) return;
     expect(r.config.policy).toMatchObject({ allowedModels: ["claude-haiku-5-5"], defaultModel: "claude-haiku-5-5", allowedEffort: ["low"], maxOutputTokens: 512, requestsPerMinute: 5, burst: 2, maxConcurrentPerSession: 1, streamingEnabled: false });
     expect(r.config).toMatchObject({ instanceRequestsPerMinute: 20, sessionTtlSeconds: 7_200 });
+  });
+});
+
+describe("streaming configuration (M5)", () => {
+  const policy = (env: Env) => {
+    const r = parseServerConfig({ ...base, ...env });
+    return r.enabled ? r.config.policy : null;
+  };
+
+  it("is off unless LLM_STREAMING_ENABLED is exactly true", () => {
+    expect(policy({})?.streamingEnabled).toBe(false);
+    for (const value of ["", "1", "TRUE", "yes", " true"]) expect(policy({ LLM_STREAMING_ENABLED: value })?.streamingEnabled, value).toBe(false);
+    expect(policy({ LLM_STREAMING_ENABLED: "true" })?.streamingEnabled).toBe(true);
+  });
+
+  it("bounds the stream idle timeout and keeps it within the request deadline", () => {
+    expect(policy({})?.streamIdleTimeoutMs).toBe(15_000);
+    expect(policy({ LLM_STREAM_IDLE_TIMEOUT_MS: "5000" })?.streamIdleTimeoutMs).toBe(5_000);
+    expect(policy({ LLM_STREAM_IDLE_TIMEOUT_MS: "40000", LLM_REQUEST_TIMEOUT_MS: "20000" })?.streamIdleTimeoutMs).toBe(20_000);
+    for (const value of ["500", "60000", "soon"]) expect(parseServerConfig({ ...base, LLM_STREAM_IDLE_TIMEOUT_MS: value }).enabled, value).toBe(false);
+  });
+
+  it("publishes the capability as a plain flag, and nothing while execution is off", () => {
+    const on = parseServerConfig({ ...base, LLM_STREAMING_ENABLED: "true" });
+    expect(on.enabled && executionLimits(on.config.policy).streaming).toBe(true);
+    expect(parseServerConfig({ ...base, LLM_ENABLED: "false", LLM_STREAMING_ENABLED: "true" })).toEqual({ enabled: false, reason: "disabled", problems: [] });
   });
 });

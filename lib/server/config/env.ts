@@ -74,6 +74,7 @@ export const CONFIG_BOUNDS = {
   instanceRequestsPerMinute: { min: 1, max: 600, fallback: 60 },
   accessAttemptsPerMinute: { min: 1, max: 60, fallback: 5 },
   uploadTimeoutMs: { min: 1_000, max: 30_000, fallback: 10_000 },
+  streamIdleTimeoutMs: { min: 1_000, max: 55_000, fallback: 15_000 },
   minSecretBytes: 32,
 } as const;
 
@@ -155,10 +156,11 @@ function parsePolicy(env: Env, problems: string[]): RequestPolicy {
     burst: num("LLM_BURST", DEFAULT_POLICY.burst),
     maxConcurrentPerSession: num("LLM_MAX_CONCURRENT_PER_SESSION", DEFAULT_POLICY.maxConcurrentPerSession),
     maxConcurrentPerInstance: num("LLM_MAX_CONCURRENT_PER_INSTANCE", DEFAULT_POLICY.maxConcurrentPerInstance),
-    // Streaming arrives in M5; M3 never enables it, whatever the environment says.
-    streamingEnabled: false,
+    // Streaming (M5) is off unless LLM_STREAMING_ENABLED is exactly "true".
+    streamingEnabled: env.LLM_STREAMING_ENABLED === "true",
+    streamIdleTimeoutMs: integer(env, "LLM_STREAM_IDLE_TIMEOUT_MS", CONFIG_BOUNDS.streamIdleTimeoutMs, problems),
   };
-  // The stream idle timeout cannot exceed the request deadline; while streaming is off it follows it.
+  // The stream idle timeout can never outlast the request deadline.
   const withIdle: RequestPolicy = { ...policy, streamIdleTimeoutMs: Math.min(policy.streamIdleTimeoutMs, policy.requestTimeoutMs) };
   for (const problem of validatePolicy(withIdle)) problems.push(`Policy: ${problem}`);
   if (withIdle.requestTimeoutMs > MAX_REQUEST_DEADLINE_MS) problems.push(`LLM_REQUEST_TIMEOUT_MS can be at most ${MAX_REQUEST_DEADLINE_MS}, so the request deadline ends before the platform's ${GENERATE_MAX_DURATION_SECONDS} s limit.`);
