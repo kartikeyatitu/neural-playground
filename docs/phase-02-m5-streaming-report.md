@@ -1,7 +1,8 @@
 # Phase 02 · M5: Streaming LLM execution
 
-**Status (2026-12-30): merged in PR #24, with streaming off.** Live streaming activation needs its own
-approval (§11).
+**Status (2026-12-30): merged in PR #24 (`ce4cfbe`) and live, with execution and streaming off.**
+Production serves deployment `dpl_D9Lek23vXocGyDppnWmJhoEWzdza`. The post-deployment verification is in
+§12. Live streaming activation needs its own approval (§11).
 
 - Streaming is off by default (`LLM_STREAMING_ENABLED` is unset), and Production execution stays disabled.
 - No real provider was called during development. Every test and browser check uses deterministic
@@ -410,22 +411,89 @@ LLM_STREAM_IDLE_TIMEOUT_MS=15000    # optional; 1,000–55,000, never above LLM_
 
 ## 11. Controlled live streaming activation plan (needs separate approval)
 
-1. Merge this branch after review, with execution still disabled.
-2. With approval, set `LLM_STREAMING_ENABLED=true` and `LLM_ENABLED=true` in Production, issue a new
-   access code, then redeploy.
-3. Run the non-billable checks:
-   - `limits.streaming` is `true`;
-   - unauthenticated, cross-site and non-JSON requests are refused;
-   - a Preview deployment is unavailable.
-4. One streamed Run of the PostgreSQL example: Haiku 5.5, `low`, 512 tokens, Streaming On. Record:
-   - status sequence (Waiting, Generating, Completed);
-   - server and browser first-text times;
-   - total durations;
-   - provider usage;
-   - request ids.
+Nothing below has been done. Each step needs the owner's explicit approval, and the agent never sees a
+secret.
 
-   Compare with the Console. No retries.
-5. Optionally, one Run cancelled mid-stream, to verify partial text and the `client-disconnected` log
-   line. This would be a second billed request, so it needs to be listed in the approval.
-6. Shutdown, as in the M4B report: `LLM_ENABLED=false`, invalidate sessions, redeploy, and delete the
-   activated deployment.
+1. **Approval and budget.** Confirm the Neural Playground workspace still has credits and a $1 monthly
+   spend limit, with auto-recharge off. Note today's Console usage for the later comparison.
+2. **Credentials** (owner, in a private terminal; see the M4B report §6.3):
+   - generate a new access code;
+   - put its hash in `LLM_ACCESS_CODES` with a new id (for example `owner2`) and a 7-day expiry;
+   - keep `owner` in `LLM_REVOKED_CODE_IDS`;
+   - clear or move `LLM_SESSIONS_VALID_AFTER` only if the old cut-off should no longer apply. New
+     sessions are issued after it anyway.
+3. **Configuration** (owner, Vercel, Production only): set `LLM_STREAMING_ENABLED=true` and
+   `LLM_ENABLED=true`. Keep every M4B limit: Haiku 5.5 only, effort `low`, 512 tokens, 5 requests per
+   minute, burst 2, one concurrent request. `LLM_STREAM_IDLE_TIMEOUT_MS` can stay unset (15 s).
+   Redeploy.
+4. **Non-billable checks** (agent), on the new deployment:
+   - `GET /api/llm/session` reports `executionAvailable: true` and `limits.streaming: true`, with the
+     M4B limits;
+   - `POST /api/llm/generate` with `stream: true` and no session returns 401 JSON, not a stream.
+     Cross-site returns 403 and non-JSON returns 415;
+   - older deployment URLs still require Vercel sign-in;
+   - the live Studio shows the Streaming control enabled, with "Access required".
+   - If any check fails, stop and switch execution back off.
+5. **One streamed run** (owner):
+   - sign in, set Streaming to On, and use the PostgreSQL experiment text from the M4B report §8;
+   - press Run once;
+   - watch for the statuses Waiting for response, then Generating (text growing), then Completed.
+   Send the agent:
+   - the response;
+   - Execution details: model, stop reason, input and output tokens, server and browser durations,
+     first text on the server and in the browser, provider request id;
+   - the Submitted request tab, which should show `"stream": true`.
+
+   No retries.
+6. **Optional second run** (only if approved in advance; billed): cancel mid-stream, to verify the
+   partial text and the `client-disconnected` log line.
+7. **Cross-checks** (owner):
+   - the Console usage shows the expected requests and tokens;
+   - the Vercel `llm-api` line has `stream: true`, `outcome: "ok"`, the tokens and
+     `timeToFirstTextMs`.
+8. **Shutdown:**
+   - set `LLM_ENABLED=false` and `LLM_STREAMING_ENABLED=false`;
+   - set `LLM_SESSIONS_VALID_AFTER` to the current Unix time, and add the new code id to
+     `LLM_REVOKED_CODE_IDS`;
+   - redeploy;
+   - the agent runs the disabled-mode checks;
+   - the owner deletes the activated deployment;
+   - optionally, disable the API key.
+
+## 12. Post-deployment verification (2026-12-30)
+
+PR #24 was merged manually as `ce4cfbe4d58c34aeb729c69b1c67752227a921bc` at 05:46 UTC. Vercel reports
+"Deployment has completed" for that commit, and production serves `dpl_D9Lek23vXocGyDppnWmJhoEWzdza`,
+its deployment.
+
+| Check | Result |
+| --- | --- |
+| `GET /api/llm/session` | `{"executionAvailable":false,"signedIn":false,"limits":null}`, `no-store` |
+| `POST /api/llm/generate` (JSON and `stream: true`) | 503 `disabled`, as JSON; no stream is opened |
+| Sign-in (`POST /api/llm/session`) | 503 `disabled` |
+| `GET /api/llm/generate` | 405 |
+| Prompt Studio at 1440, 834 and 390 px (15 checks) | Streaming control disabled, with "Model execution is unavailable here."; status "Execution unavailable"; Run ends "Not sent"; only the status request; no cookie or storage; no overflow or console errors |
+| Learning routes at 1440, 834 and 390 px | 108 page loads, 0 problems; all 36 internal links return 200; unknown paths return 404 |
+| Older deployment URLs | The `git-main` alias, the project alias and branch previews redirect to Vercel sign-in |
+
+**Execution and streaming flags.** They cannot be read without access to the Vercel project, and the
+Vercel connector used here cannot see it. While `LLM_ENABLED` is off, the server publishes no limits, so
+the `streaming` flag is not visible either. The observable behaviour above is what "off" means:
+
+- the status says unavailable;
+- every generate request, streaming or not, is refused before any provider call.
+
+**The activated M4B deployment (`dpl_6dtM5…`).** Its unique URL is not recorded anywhere this agent can
+read. The connector answers "not found" even for the current production deployment, so it cannot show
+whether the deployment still exists.
+
+- Every generated deployment URL tested is behind Vercel Authentication, which is a project-wide
+  setting.
+- Since the shutdown, its sessions are rejected (`LLM_SESSIONS_VALID_AFTER`) and its access code is
+  revoked (`LLM_REVOKED_CODE_IDS`), but only on deployments built after those settings.
+- **That deployment was built before them, so they do not apply to it.** It still has
+  `LLM_ENABLED=true`, and a session issued on it before the shutdown stays valid until it expires (2
+  hours from sign-in). Its access code also stays valid until its 7-day expiry, behind Vercel sign-in.
+
+To close it fully, the owner should delete it in the Vercel dashboard (Deployments, the deployment from
+10:47 UTC on 2026-12-28), or disable the API key in the Console.

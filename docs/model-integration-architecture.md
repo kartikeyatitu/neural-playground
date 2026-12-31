@@ -463,7 +463,7 @@ and acceptance criteria. **Implemented** marks M1 code.
 | M2 | Prompt Studio frontend | C11; the route, sidebar entry and Learning Hub card; all no-network Figma states | No | None | Merged (PR #16); live. The draft handoff from Experiments moves to M6 |
 | M3 | Secure server skeleton | C5, C8, C9, and the C10 client. The test provider is injected by tests only and never wired into a route (the earlier "refused in production" idea was replaced by never wiring it) | No | None | Merged (PR #17); live with no provider wired |
 | M4 | Anthropic adapter, non-streaming | C7 `generate`, wiring, the manual smoke test | Yes, after the gate | `@anthropic-ai/sdk` 1.25.0 | M4A merged (PR #19); live with execution disabled. M4B complete: pre-activation corrections (PR #21, §14); one controlled activation on 2026-12-28, then returned to disabled |
-| M5 | Streaming and cancellation | C7 `stream`, SSE, idle timeout, end-to-end cancel | Yes, after a separate gate | None | Merged (PR #24, §15) with streaming off (`LLM_STREAMING_ENABLED` unset); live streaming activation needs its own approval |
+| M5 | Streaming and cancellation | C7 `stream`, SSE, idle timeout, end-to-end cancel | Yes, after a separate gate | None | Merged (PR #24, §15) and live with execution and streaming off (verified 2026-12-30); live streaming activation needs its own approval |
 | M6 | Curriculum integration and hardening | C12; firewall rule; client-bundle secret check | Yes | None | M5 review |
 
 ## 8. Live-execution gate (amendment 7)
